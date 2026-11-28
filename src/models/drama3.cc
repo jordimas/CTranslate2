@@ -263,7 +263,7 @@ namespace ctranslate2 {
           const ScopedDeviceSetter setter(target.keys.device(), target.keys.device_index());
           auto shape = target.keys.shape();
           shape[0] = source.length;
-          for (const auto tensors : {std::make_pair(&source.keys, &target.keys),
+          for (const auto& tensors : {std::make_pair(&source.keys, &target.keys),
                                     std::make_pair(&source.values, &target.values)}) {
             StorageView prefix(shape, tensors.second->data<float>(), tensors.second->device());
             prefix.copy_from(tensors.first->data<float>(), prefix.size(),

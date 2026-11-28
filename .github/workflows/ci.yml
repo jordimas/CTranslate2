@@ -195,7 +195,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt install -y clang libopenblas-dev
+          sudo apt install -y clang libomp-dev libopenblas-dev
 
       - name: Configure with OpenBLAS, Ruy and Clang
         run: |

@@ -447,11 +447,20 @@ State of the branch: `master` (4.9.1 plus CI and converter changes) was merged i
 
 CI on the pushed merge commit (checked just after the push): 4 jobs passed, 26 pending. Fill in the final state when the run finishes. For reference, the run before the merge passed all C++ build-and-test jobs (arm64 and x86_64, MKL, DNNL, ASan, TSan) and both wheel builds; only `build-and-push-docker-images` failed, and its cause was not investigated.
 
-No benchmark was run on this date. Not yet measured after the merge: speed and fused-vs-unfused output agreement on any machine. Fill in the table below if a run is made.
+Partial run on branch commit `644bdda8c` (64-query block cap for the non-oneDNN backends, input validation split into three checks). Machine: AMD Ryzen AI Max+ PRO 395, 16 threads pinned with `taskset -c 0-30:2`, `OMP_PROC_BIND=true OMP_PLACES=cores`, clang, MKL + oneDNN build (`build/attn_cpu`). This CPU is not genuine Intel, so the float32 GEMM backend is oneDNN: the fused kernel fuses whole heads and the 64-query cap is **not exercised**. Whisper models `ct2-medium` and `ct2-large-v3` from `ct2-eval`, 60 s of `15GdH9-curt.mp3`, beam 5, language `ca`, temperature 0, 1 warm-up + 3 timed runs. Mean +- std in seconds.
 
 | machine | model | compute | fused (s) | unfused (s) | master (s) | quality (fused vs unfused) |
 |---------|-------|---------|-----------|-------------|------------|----------------------------|
-| | | | | | | |
+| Ryzen AI Max+ 395 | Whisper medium | int8_float32 | 12.33 +- 0.04 | 14.03 +- 0.05 (1.14x) | pending | WER 0.0000, identical |
+| Ryzen AI Max+ 395 | Whisper medium | float32 | 21.30 +- 0.21 | 22.24 +- 0.08 (1.04x) | pending | WER 0.0000, identical |
+| Ryzen AI Max+ 395 | Whisper large-v3 | int8_float32 | 8.29 +- 0.02 | 9.59 +- 0.07 (1.16x) | pending | WER 0.0000, identical |
+| Ryzen AI Max+ 395 | Whisper large-v3 | float32 | 14.85 +- 0.16 | 15.58 +- 0.03 (1.05x) | pending | WER 0.0000, identical |
+
+- An earlier int8_float32-only pass the same day (before a small unrelated check was run on a core sharing a physical core with a pinned one) gave medium 10.23 +- 0.14 fused / 11.44 +- 0.07 unfused (1.12x) and large-v3 7.13 +- 0.11 / 8.29 +- 0.07 (1.16x). The absolute times above are about 20% higher, with the same ratios, so the second pass is probably disturbed; compare ratios, not absolute times. The fused-vs-unfused ratio held in both passes.
+- The medium and large-v3 `ct2-eval` checkpoints are not the models of the earlier tables, and large-v3 ran faster than medium; the cause was not checked. Do not compare these absolute times with the tables above.
+- The `master` run (same code for fused and unfused rows) shows the noise level: medium int8_float32 gave 13.57 vs 13.92 s (about 3%). The float32 gains of 4-5% are close to that level.
+- `tools/benchmark_encoder_fuse.py`: `source_tokens()` no longer calls `build_inputs_with_special_tokens`, which transformers 5 tokenizers do not have; it truncates with special tokens enabled. Checked on the NLLB, XLM-R and Gemma 3 tokenizers (512 tokens each). Transformers 5.22.2 is the version in the benchmark venv.
+- Not yet measured: the `master` column, and NLLB, XLM-R and Gemma. Their runs were still going when this was committed. The GPU is not measured because the fused kernel is CPU-only.
 
 Open items carried over from the sections above:
 - Rerun large-v3 float32 on an idle AMD machine, alternating builds.

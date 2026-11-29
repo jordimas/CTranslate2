@@ -73,11 +73,9 @@ PARAGRAPH = (
 
 def source_tokens(tokenizer, count):
     """Token ids of an English text of exactly `count` tokens (special tokens included)."""
-    # Truncating with special tokens enabled works on every transformers version
-    # (build_inputs_with_special_tokens is gone from the tokenizers of transformers 5).
-    ids = tokenizer(PARAGRAPH * (count // 40 + 2), add_special_tokens=True,
-                    truncation=True, max_length=count)["input_ids"]
-    return ids
+    ids = tokenizer(PARAGRAPH * (count // 40 + 2), add_special_tokens=False)["input_ids"]
+    body = ids[: count - len(tokenizer.build_inputs_with_special_tokens([]))]
+    return tokenizer.build_inputs_with_special_tokens(body)
 
 
 def timed(fn, runs):

@@ -21,11 +21,13 @@ namespace ctranslate2 {
     constexpr dim_t fused_attention_min_queries = 32;
 
     // The scores of a block of queries against all the keys are kept in cache. Every block goes
-    // through two GEMMs that pack the keys and the values again, so large blocks are faster than
-    // small ones: up to 256 queries, fewer when the keys are many so that the scores stay within
-    // fused_attention_scores_bytes. With so many keys that the block would have fewer than 64
-    // queries (more than 8192 keys), the GEMMs get too thin and the regular path is faster.
-    constexpr dim_t fused_attention_max_block_queries = 256;
+    // through two GEMMs that pack the keys and the values again. Blocks are capped at 64 queries
+    // (the query tile used by ggml/whisper.cpp), so the scores of a block are at most
+    // 64 * keys * 4 bytes (about 384 KB for the 1500 keys of a Whisper encoder), which fits the
+    // L2 cache of small CPUs. For very many keys the block is reduced to stay within
+    // fused_attention_scores_bytes; with fewer than 64 queries (more than 8192 keys), the GEMMs
+    // get too thin and the regular path is faster.
+    constexpr dim_t fused_attention_max_block_queries = 64;
     constexpr dim_t fused_attention_min_block_queries = 64;
     constexpr dim_t fused_attention_scores_bytes = 2 * 1024 * 1024;
 
@@ -58,14 +60,21 @@ namespace ctranslate2 {
                                                bool interleaved_queries,
                                                StorageView& output) const {
 
-      if (interleaved_queries
-          || !cpu_fused_attention_enabled()
-          || queries.dtype() != DataType::FLOAT32
+      // Feature flags and layout.
+      if (interleaved_queries || !cpu_fused_attention_enabled())
+        return false;
+
+      // Only FP32 rank-4 tensors are supported.
+      if (queries.dtype() != DataType::FLOAT32
           || keys.dtype() != DataType::FLOAT32
           || values.dtype() != DataType::FLOAT32
-          || queries.rank() != fused_attention_rank || keys.rank() != fused_attention_rank
-          || values.rank() != fused_attention_rank
-          || queries.dim(0) != keys.dim(0) || queries.dim(0) != values.dim(0)
+          || queries.rank() != fused_attention_rank
+          || keys.rank() != fused_attention_rank
+          || values.rank() != fused_attention_rank)
+        return false;
+
+      // Shapes must agree: [batch, heads, time, depth].
+      if (queries.dim(0) != keys.dim(0) || queries.dim(0) != values.dim(0)
           || queries.dim(1) != keys.dim(1) || queries.dim(1) != values.dim(1)
           || keys.dim(2) != values.dim(2)
           || queries.dim(3) != keys.dim(3))

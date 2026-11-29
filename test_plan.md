@@ -485,6 +485,42 @@ Open items carried over from the sections above:
 - Rerun the EPYC tables with the final kernel and the oneDNN whole-head path (M4 Pro Whisper and NLLB done on 2026-11-29; XLM-R and Gemma still missing there).
 - Test an Intel x86 machine.
 
+#### EPYC full matrix rerun with Transformers 5 (2026-11-29)
+
+Branch `6d5ead31`, master `af9cb4e8` (`origin/master`). Fresh separate CPU-only Release builds, GCC 10.2.1, `-msse4.1`, MKL 2025.3 + oneDNN 3.1.1, `OPENMP_RUNTIME=COMP`. Transformers **5.24.1**, pinned for both builds. Eight physical cores, affinity `0-7`, `OMP_PROC_BIND=true OMP_PLACES=cores`. No experimental attention or weight-packing adapter is enabled.
+
+Whisper: `english_60s.mp3`, 60 s, English, beam 5, **temperature 0.0**. One warm-up and three timed runs per mode in separate processes. NLLB/XLM-R: batch 4 × 512 tokens; NLLB greedy with at most 128 output tokens; Gemma: batch 4 × 512 prompt tokens plus 32 generated tokens, int8 only. Models use the existing converted model cache. Execution order alternates between builds by model; configurations run sequentially. Means ± sample standard deviations, seconds. Master baseline uses only its unfused rows.
+
+| model | compute | branch fused (s) | branch unfused (s) | master unfused (s) | speedup vs branch unfused | speedup vs master | quality (fused vs unfused) |
+|---|---|---|---|---|---|---|---|
+| medium | int8_float32 | 16.54 ± 0.93 | 17.04 ± 0.34 | 17.11 ± 0.73 | 1.03x | 1.03x | identical |
+| medium | float32 | 17.95 ± 0.68 | 18.64 ± 0.80 | 18.43 ± 0.29 | 1.04x | 1.03x | identical |
+| large-v3 | int8_float32 | 57.74 ± 0.09 | 58.20 ± 0.16 | 58.28 ± 0.28 | 1.01x | 1.01x | identical |
+| large-v3 | float32 | 45.64 ± 1.22 | 46.44 ± 0.97 | 45.72 ± 1.60 | 1.02x | 1.00x | identical |
+| nllb | int8_float32 | 5.74 ± 0.13 | 6.06 ± 0.50 | 5.75 ± 0.07 | 1.05x | 1.00x | identical |
+| nllb | float32 | 11.64 ± 0.85 | 11.60 ± 0.65 | 11.35 ± 0.48 | 1.00x | 0.98x | identical |
+| xlm-roberta | int8_float32 | 0.42 ± 0.00 | 0.48 ± 0.02 | 0.47 ± 0.01 | 1.13x | 1.10x | identical |
+| xlm-roberta | float32 | 0.66 ± 0.00 | 0.65 ± 0.00 | 0.73 ± 0.01 | 0.99x | 1.11x | identical |
+| gemma-3-4b | int8_float32 | 19.97 ± 0.41 | 20.26 ± 0.61 | 20.10 ± 0.37 | 1.01x | 1.01x | identical |
+
+Whisper real-time factor (elapsed / audio seconds; lower is faster):
+
+| model | compute | branch fused RTF | branch unfused RTF | master RTF |
+|---|---|---|---|---|
+| medium | int8_float32 | 0.276 | 0.284 | 0.285 |
+| medium | float32 | 0.299 | 0.311 | 0.307 |
+| large-v3 | int8_float32 | 0.962 | 0.970 | 0.971 |
+| large-v3 | float32 | 0.761 | 0.774 | 0.762 |
+
+- All nine branch fused/unfused retained outputs match exactly (text WER 0 or pooled encoder max difference 0). All master switch comparisons also match. This rerun uses the final production whole-head oneDNN path and fixed-temperature Whisper, superseding the old EPYC matrix for these configurations.
+- XLM-R int8 is 1.13x faster than branch unfused and 1.10x faster than master in this run. Whisper, NLLB and Gemma are near parity with master; most changes are small relative to their timing spread. Large-v3 int8 gains only about 0.8% versus branch unfused, with matching outputs.
+- XLM-R float32 master passes, which run equivalent code, average 0.65 s and 0.73 s. Its apparent 1.11x improvement against the required master unfused row is therefore not persuasive evidence of a fusion gain; branch fused/unfused is 0.99x.
+- Fresh branch fused-attention correctness checks: 3 passed. This is not a full CPU test-suite rerun.
+
+Quality is agreement between the last timed outputs of the two branch modes, without a ground-truth reference. XLM-R compares mean-pooled hidden-state vectors; translation/generation compare the first sequence of the repeated batch. Three samples on one machine do not establish population-level performance significance.
+
+Artifacts, raw samples, retained outputs, dependency versions, build/linkage logs and runner: `benchmark-results/cpu-attention-epyc/2026-11-29/`.
+
 ## Conclusion
 
 (Fill in after all machines have run.)

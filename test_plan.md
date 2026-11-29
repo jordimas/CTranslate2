@@ -463,6 +463,22 @@ Benchmark run on the Apple M4 Pro (arm64, 8 performance + 4 efficiency cores, ma
 - The machine was not idle (load average about 8 from other processes), so the float32 rows are noisy (std up to 3 s on medium). Whisper large-v3 int8 was stable (std 0.14-0.89 s). The values agree with the earlier M4 Pro table (medium int8 1.34x, large-v3 int8 now deterministic).
 - Not run: xlm-roberta-base and gemma-3-4b-it (not in the local HF cache). `huggingface-hub<1.0` had to be pinned in the benchmark venv for `transformers` 4.57.6 to import. Only this machine was run; CI on the merge commit was not re-checked.
 
+#### T5Gemma on the M4 Pro: the CI macOS slowdown does not reproduce (2026-11-29)
+
+The release gate of CI run 46279883678 (commit `644bdda8c`, candidate vs released 4.9.0, median of 3) showed T5Gemma tokens/s 7-9% lower on macOS arm64 (`default` 13.85 -> 12.62, `auto` 22.81 -> 21.14). The raw runs overlap: baseline 11.7-14.2 and candidate 11.2-15.2 (`default`), a spread of about 20% inside each build. The other gate rows with large changes (macOS Opus `default` -17% on the first pass, +11% on the confirmation; x86 T5Gemma `default` -25% then -10%) have the same kind of spread, so they are not evidence of a regression either.
+
+Local check: the gate's own `t5gemma_generation` task (`tools/release-gates/tasks.py`, 50 SQuAD prompts, greedy, up to 64 new tokens, batch 8, 2 threads, model `jordimas/t5gemma-2-270m-270m` converted to float32), run on master (`88e735ac`) and the branch (`77483f10`) built as in the M4 Pro section above. Builds alternated, 3 processes per build and 3 repeats per process, so 9 values per cell, tokens/s:
+
+| compute | master median (range) | branch median (range) | change |
+|---------|-----------------------|-----------------------|--------|
+| float32 (`default`) | 74.31 (68.76-75.00) | 73.63 (70.86-75.11) | -0.9% |
+| int8_float32 (`auto`) | 64.83 (60.27-71.46) | 65.49 (63.62-69.43) | +1.0% |
+
+- The differences are about 1%, smaller than the 5-10% spread inside each build: no slowdown from the fused attention on this machine. This is consistent with single-token decode not using the fused path.
+- Absolute throughput here is 3-4 times that of the CI runner, so the numbers are not comparable with the gate.
+- Setup warning: the first attempt ran in `venv-bench`, which has torch, scikit-learn and the Homebrew `libomp`, three OpenMP runtimes in one process. Master segfaulted inside `libomp` (`__kmp_suspend_initialize_thread`) there, and the branch only worked by luck of load order. Those runs were discarded. The numbers above come from a clean Python 3.13 venv with only transformers 5.24.0 and datasets 5.1.0 (no torch), under `~/dev/ct2-bench/t5g/`.
+- Not checked: the CI macOS runner itself, or x86/Windows T5Gemma with controlled repeats (their gate medians were within 1-2% except the noisy x86 `default` row).
+
 Open items carried over from the sections above:
 - Rerun large-v3 float32 on an idle AMD machine, alternating builds.
 - Run the ARM release gate with `CT2_CPU_FUSED_ATTENTION=0` on the current commit.

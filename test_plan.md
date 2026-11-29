@@ -447,16 +447,26 @@ State of the branch: `master` (4.9.1 plus CI and converter changes) was merged i
 
 CI on the pushed merge commit (checked just after the push): 4 jobs passed, 26 pending. Fill in the final state when the run finishes. For reference, the run before the merge passed all C++ build-and-test jobs (arm64 and x86_64, MKL, DNNL, ASan, TSan) and both wheel builds; only `build-and-push-docker-images` failed, and its cause was not investigated.
 
-No benchmark was run on this date. Not yet measured after the merge: speed and fused-vs-unfused output agreement on any machine. Fill in the table below if a run is made.
+Benchmark run on the Apple M4 Pro (arm64, 8 performance + 4 efficiency cores, macOS 15; Accelerate + ruy, `OPENMP_RUNTIME=COMP`, Release, built out of tree in `~/dev/ct2-bench`). Branch = `77483f10` (the merge above plus later commits; the C++ source differs from master only in the fused attention changes), master = `88e735ac`. 4 threads, no `taskset` on macOS. Whisper: `audio/15GdH1.mp3` from 1:00, 60 s, beam 5, language `ca`, `temperature=0.0`. NLLB: batch 4 x 512 tokens, greedy, up to 128 output tokens. 1 warm-up + 3 timed runs, mean +- std in seconds. Master's baseline is its `unfused` row (the switch does nothing there; its fused rows were 0.93x-1.02x of unfused, i.e. noise). Raw results: `~/dev/ct2-bench/plan1129_*.{txt,json}`.
 
 | machine | model | compute | fused (s) | unfused (s) | master (s) | quality (fused vs unfused) |
 |---------|-------|---------|-----------|-------------|------------|----------------------------|
-| | | | | | | |
+| M4 Pro | Whisper medium | int8_float32 | 21.01 +- 0.51 | 29.19 +- 0.16 | 29.23 +- 0.75 | WER 0.0000, identical |
+| M4 Pro | Whisper medium | float32 | 31.48 +- 2.34 | 39.40 +- 3.30 | 39.96 +- 2.91 | WER 0.0000, identical |
+| M4 Pro | Whisper large-v3 | int8_float32 | 36.58 +- 0.14 | 49.41 +- 0.89 | 49.47 +- 0.30 | WER 0.0000, identical |
+| M4 Pro | Whisper large-v3 | float32 | 43.44 +- 0.79 | 59.35 +- 1.34 | 61.72 +- 0.96 | WER 0.0000, identical |
+| M4 Pro | nllb-200-distilled-600M | int8_float32 | 3.84 +- 0.02 | 4.67 +- 0.08 | 4.67 +- 0.06 | WER 0.0000, identical |
+| M4 Pro | nllb-200-distilled-600M | float32 | 6.78 +- 0.08 | 8.28 +- 0.09 | 8.36 +- 0.09 | WER 0.0000, identical |
+
+- Fused vs unfused: 1.22x-1.39x faster; vs master: 1.22x-1.42x faster. Branch unfused equals master within noise, so the gain comes from the fused path.
+- Fused and unfused outputs are identical in every row, including int8_float32 (the first kernel changed the int8 transcripts here). Quality compares the last timed output of each mode, not a reference transcript.
+- The machine was not idle (load average about 8 from other processes), so the float32 rows are noisy (std up to 3 s on medium). Whisper large-v3 int8 was stable (std 0.14-0.89 s). The values agree with the earlier M4 Pro table (medium int8 1.34x, large-v3 int8 now deterministic).
+- Not run: xlm-roberta-base and gemma-3-4b-it (not in the local HF cache). `huggingface-hub<1.0` had to be pinned in the benchmark venv for `transformers` 4.57.6 to import. Only this machine was run; CI on the merge commit was not re-checked.
 
 Open items carried over from the sections above:
 - Rerun large-v3 float32 on an idle AMD machine, alternating builds.
 - Run the ARM release gate with `CT2_CPU_FUSED_ATTENTION=0` on the current commit.
-- Rerun the M4 Pro and EPYC tables with the final kernel and the oneDNN whole-head path.
+- Rerun the EPYC tables with the final kernel and the oneDNN whole-head path (M4 Pro Whisper and NLLB done on 2026-11-29; XLM-R and Gemma still missing there).
 - Test an Intel x86 machine.
 
 ## Conclusion

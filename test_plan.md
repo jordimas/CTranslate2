@@ -17,7 +17,7 @@ The fused path is used by any model going through the regular attention layer, i
 
 Not affected: T5/mT5 (relative bias), ALiBi models (Bloom, MPT, Falcon), FP16/BF16, and layers that return attention weights. wav2vec2 / w2v-BERT is not covered (its attention path is not verified).
 
-The non-Whisper models are converted from the Hugging Face cache on first use (needs `transformers` and `torch`). Quality: WER between fused and unfused outputs for text, and the largest difference of the output vectors for the encoder.
+The non-Whisper models are converted from the Hugging Face cache on first use (needs `transformers` and `torch`). Run all benchmarks with the latest transformers 5.x release, pinned to the same version for every run and recorded with the results (5.22.2 on 2026-11-29). Do not use transformers 4.x for new runs. The 2026-11-22 rerun below used 4.57.6 only because `tools/benchmark_encoder_fuse.py` could not yet run on transformers 5 (its tokenizers have no `build_inputs_with_special_tokens`); `source_tokens()` now truncates with special tokens enabled instead, so NLLB, XLM-R and Gemma run on 5.x. Whisper does not use `transformers`. Quality: WER between fused and unfused outputs for text, and the largest difference of the output vectors for the encoder.
 
 ## Steps (per machine)
 

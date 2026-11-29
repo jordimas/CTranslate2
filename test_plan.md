@@ -441,6 +441,24 @@ The long-prompt mean is effectively flat; several other differences are small re
 
 Full samples, per-case settings, all retained outputs, memory data, source/library/audio hashes and reproduction commands: [three-run repeated results](benchmark-results/cpu-attention-epyc/investigation/repeated-validation/report.md).
 
+### Results of 2026-11-29
+
+State of the branch: `master` (4.9.1 plus CI and converter changes) was merged into `perf/cpu-attention-transpose-softmax` (merge commit `c9395ed1d`, no conflicts) and pushed to PR 15 on the fork. The merge touched CI, the changelog, the transformers converter and tests, and requirements files; no C++ source changed, so earlier benchmark numbers still apply to the kernel code.
+
+CI on the pushed merge commit (checked just after the push): 4 jobs passed, 26 pending. Fill in the final state when the run finishes. For reference, the run before the merge passed all C++ build-and-test jobs (arm64 and x86_64, MKL, DNNL, ASan, TSan) and both wheel builds; only `build-and-push-docker-images` failed, and its cause was not investigated.
+
+No benchmark was run on this date. Not yet measured after the merge: speed and fused-vs-unfused output agreement on any machine. Fill in the table below if a run is made.
+
+| machine | model | compute | fused (s) | unfused (s) | master (s) | quality (fused vs unfused) |
+|---------|-------|---------|-----------|-------------|------------|----------------------------|
+| | | | | | | |
+
+Open items carried over from the sections above:
+- Rerun large-v3 float32 on an idle AMD machine, alternating builds.
+- Run the ARM release gate with `CT2_CPU_FUSED_ATTENTION=0` on the current commit.
+- Rerun the M4 Pro and EPYC tables with the final kernel and the oneDNN whole-head path.
+- Test an Intel x86 machine.
+
 ## Conclusion
 
 (Fill in after all machines have run.)

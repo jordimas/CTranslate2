@@ -154,6 +154,32 @@ namespace ctranslate2 {
           if (use_dnnl)
             max_length = tk;
 
+          // Attention for one block of nq queries: scores = scale * Q K^T, then a row-wise
+          // softmax (masked by the key lengths), then out = scores V. The nq x max_length
+          // scores are a small scratch buffer instead of the full score tensor.
+          //
+          // Benefit: no large score tensor is allocated per layer and the scores stay in cache,
+          // while the GEMMs and softmax are the same as the regular path, so the output is identical.
+          //
+          // What took work to get right:
+          // - Softmax: an online softmax changed the int8 transcripts and failed the ARM release
+          //   gate (WER +0.0156), because rounding differences are amplified when the attention
+          //   output is quantized to int8. Reusing cpu::softmax fixed it: the output is
+          //   bit-identical on the backends tested.
+          // - oneDNN: blocking the queries changes its float32 GEMM rounding, which still differs
+          //   in int8. There the fix is whole-head fusion (see use_dnnl).
+          // - Block size: 64-query blocks were slower than the regular path because the keys are
+          //   repacked in every block. 256 queries is the compromise.
+          //
+          // Why the gain varies by machine:
+          // - Allocator: the regular path allocates a 100+ MB score tensor per layer. macOS does
+          //   not cache it, so every layer pays page faults; on Linux the cost is small.
+          // - GEMM backend: oneDNN rounds differently when queries are blocked, so it uses
+          //   whole-head fusion with more scratch (about 72 MB for Whisper large-v3) and saves less.
+          // - Sequence length: Whisper's encoder (1500 keys) gains the most; decode steps and
+          //   more than 8192 keys use the regular path.
+          // - Likely, not measured: cache sizes (1.5 MB of scores fits the M4 L2, not an EPYC
+          //   core's 512 KB L2) and thread count (many threads mean fewer, larger blocks each).
           cpu_primitives::gemm(/*a_is_packed=*/false, /*b_is_packed=*/false,
                                /*transpose_a=*/false, /*transpose_b=*/true,
                                nq, max_length, depth,

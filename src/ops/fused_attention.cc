@@ -158,6 +158,18 @@ namespace ctranslate2 {
           // softmax (masked by the key lengths), then out = scores V. The nq x max_length
           // scores are a small scratch buffer instead of the full score tensor.
           //
+          // Other CPU implementations of this kernel (blocked/fused attention):
+          // - PyTorch (cpu_flash_attention, blocked with online softmax):
+          //   https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/native/cpu/FlashAttentionKernel.cpp
+          // - llama.cpp (ggml_compute_forward_flash_attn_ext):
+          //   https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cpu/ops.cpp
+          // - OpenVINO (CPU plugin, scaled dot product attention kernels):
+          //   https://github.com/openvinotoolkit/openvino/tree/master/src/plugins/intel_cpu/src/nodes/kernels/scaled_attn
+          // - oneDNN (graph API SDPA, fused/decomposed kernels):
+          //   https://github.com/uxlfoundation/oneDNN/tree/main/src/graph/backend/dnnl/kernels
+          // - vLLM (CPU paged attention, AVX/AMX/NEON variants):
+          //   https://github.com/vllm-project/vllm/tree/main/csrc/cpu
+          //
           // Benefit: no large score tensor is allocated per layer and the scores stay in cache,
           // while the GEMMs and softmax are the same as the regular path, so the output is identical.
           //

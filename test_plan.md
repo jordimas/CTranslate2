@@ -66,7 +66,7 @@ Version 2 adds serial execution for quantization with at most 8 rows and 65,536 
 
 Benchmark Version 2 across every machine used for Version 1. Compare Version 1 and Version 2 with fusion enabled in both, using the same pinned harness, inputs, model revisions, dependencies, thread settings, and production build configuration. Alternate version order across four pairs. Record both wheel hashes and build commits. The existing fusion ON/OFF comparison remains a separate check; it does not isolate this scheduling change.
 
-Version 2 production wheels are not yet pinned. Do not use the Version 1 wheel from run `46420723975` as the Version 2 candidate.
+Pick up the Version 2 production wheels from [GitHub Actions run 46470253571](https://github.com/jordimas/CTranslate2/actions/runs/46470253571). Record each wheel's SHA-256 and build commit when pinning them. Do not use the Version 1 wheel from run `46420723975` as the Version 2 candidate.
 
 | Machine | Version 1 vs Version 2 | Status |
 |---|---|---|

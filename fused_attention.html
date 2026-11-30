@@ -106,6 +106,9 @@
               Local EPYC 7B13 build. Whisper was 1.01–1.04× as fast with fusion enabled.
               XLM-R int8 was 1.13× as fast. Retained outputs matched in all nine cases.
               <a href="cpu_attention_benchmark_history.md#epyc-full-matrix-rerun-with-transformers-5-2026-11-29">EPYC rerun</a>
+              The Version 1 production wheel was 1.01–1.03× as fast on Whisper medium and
+              large-v3 with identical transcripts. Large-v3 FP32 is untested.
+              <a href="test_plan.md">Production-wheel repeat</a>
             </td>
           </tr>
           <tr>
@@ -201,6 +204,23 @@
       memory and gives the CPU a chance to consume the scores while they are still in cache.
     </p>
     <p><a href="src/ops/fused_attention.cc">Kernel source</a> · <a href="test_plan.md">Test plan and benchmark results</a></p>
+
+    <h2>Small-operation parallel threading</h2>
+    <p>
+      Version 2 runs two small operations on the calling thread instead of splitting them
+      across workers: quantization with at most 8 rows and 65,536 elements, and GEMM output
+      conversion with at most 8 rows and 8,192 elements. Larger operations and matrix
+      multiplication keep their existing scheduling.
+      <a href="src/cpu/kernels.cc">Kernel source</a>
+    </p>
+    <p>
+      In a local EPYC 7B13 source build (INT8, beam 5, eight pinned cores, oneDNN, fusion
+      enabled in both), Version 2 was 1.14× as fast as Version 1 on Whisper medium
+      (32.42 s to 28.36 s) and 1.10× as fast on large-v3 (108.81 s to 99.35 s). Segments,
+      scores, and encoder hashes matched. Production-wheel results for Version 2 across the
+      other machines are pending.
+      <a href="test_plan.md#version-2-small-operation-parallel-threading">Version 2 test plan</a>
+    </p>
 
     <h2>Numerical compatibility</h2>
     <p>

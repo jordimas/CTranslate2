@@ -68,7 +68,7 @@ def main():
         [sys.executable, str(gate_dir.parent / "benchmark_encoder_fuse.py"),
          "--models", "medium", "large-v3", "--models-dir", str(models),
          "--audio", str(audio_path), "--duration", "60", "--language", "en",
-         "--beam-size", "5", "--threads", "2", "--runs", "3",
+         "--beam-size", "5", "--threads", "2", "--runs", "4",
          "--output", str(results / "results.json")],
         check=True,
     )

@@ -31,20 +31,22 @@ The non-Whisper models are converted from the Hugging Face cache on first use (n
    ```
    LD_LIBRARY_PATH=<prefix>/lib taskset -c <physical cores> \
        python tools/benchmark_encoder_fuse.py --audio <audio> --duration 60 \
-       --threads <physical cores> --output results_<machine>_<build>.json
+       --threads <physical cores> --runs 4 --output results_<machine>_<build>.json
    ```
 
    - On `master` the fused path does not exist, so the fused and unfused runs are the same code. Use only the `unfused` rows as the baseline (the script still runs both; ignore the `fused` rows and the speedup line).
-   - On the branch, the script compares fused on and off in the same build.
-3. Copy the printed tables (avg, std, RTF, speedup, quality) into the Results section.
+   - The script runs one build per invocation. For each model and compute type, `--runs 4` means four pairs: ON/OFF, OFF/ON, ON/OFF, OFF/ON. Each measurement uses a fresh process with one warm-up and one timed run. On repeats, reverse the order of the master and branch invocations manually.
+3. Report median latency and speedup (unfused median divided by fused median), mean, standard deviation, Whisper RTF, and output agreement for every pair. Keep the raw JSON.
 
 For the Whisper portion on production wheels, manually dispatch the `CI` workflow with
 `cpu-attention-benchmark=true`. It tests medium and large-v3 in both compute types on
-60 seconds of English LibriSpeech using two threads, beam 5, temperature 0, one warm-up,
-and three timed runs. Each job compares fusion on and off in the same wheel and archives
+60 seconds of English LibriSpeech using two threads, beam 5, temperature 0, and four
+alternating on/off pairs. Each job compares fusion on and off in the same wheel and archives
 the audio, wheel and model metadata, timings, transcripts, and CPU backend logs.
 
 ## Results
+
+The results below predate alternating pairs. Rerun both sides with the new harness before comparing them with new measurements.
 
 ### Machine: AMD Ryzen AI Max+ PRO 395, 16 cores / 32 threads, 128 GB, Linux 7.0 (clang, MKL + oneDNN)
 

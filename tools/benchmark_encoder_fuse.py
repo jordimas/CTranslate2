@@ -7,10 +7,11 @@ One model per family that uses the fused attention:
   xlm-roberta        XLM-RoBERTa base encoder forward pass
   gemma-3-4b         Gemma 3 4B IT prompt prefill plus a short generation (int8 only, disk)
 
-For each model and compute type, the workload runs with the fused attention on and off,
-each in its own process (the switch is read once per process). Every process loads the
-model, does one untimed warm-up, then times --runs repetitions. Reported: average latency,
-standard deviation, real-time factor (Whisper only) and quality metrics. The quality
+For each model and compute type, --runs is the number of on/off pairs. Odd pairs
+run on first; even pairs run off first. Each measurement starts a fresh process,
+loads the model, does one untimed warm-up, and times one run. Reported: median
+latency and speedup, mean and standard deviation, mean real-time factor (Whisper
+only), and quality metrics for each pair. The quality
 metrics are the word error rate (WER) between the outputs of the two modes and whether
 they match exactly (for the encoder: the largest difference of the output vectors), plus
 the WER of each mode against --reference when given (Whisper only).
@@ -171,7 +172,7 @@ def run_worker(args, model_path, compute_type, fused):
         sys.executable, os.path.abspath(__file__), "--worker",
         "--model-path", str(model_path), "--compute-type", compute_type,
         "--audio", str(args.audio), "--duration", str(args.duration),
-        "--runs", str(args.runs), "--threads", str(args.threads),
+        "--runs", "1", "--threads", str(args.threads),
         "--language", args.language, "--beam-size", str(args.beam_size),
         "--model", args.model_name, "--tokens", str(args.tokens), "--batch", str(args.batch),
         "--new-tokens", str(args.new_tokens),
@@ -186,7 +187,7 @@ def summarize(result):
     mean = statistics.mean(times)
     std = statistics.stdev(times) if len(times) > 1 else 0.0
     rtf = mean / result["audio_seconds"] if "audio_seconds" in result else None
-    return mean, std, rtf
+    return statistics.median(times), mean, std, rtf
 
 
 def compare(on, off, reference):
@@ -211,7 +212,8 @@ def main():
     parser.add_argument("--compute-types", nargs="+", help="Default: those of each model.")
     parser.add_argument("--audio", default=str(ROOT / "performance" / "whisper_compare" / "audio" / "podcast120.f32"))
     parser.add_argument("--duration", type=float, default=60, help="Seconds of audio to use (0 = all).")
-    parser.add_argument("--runs", type=int, default=3, help="Timed runs per configuration.")
+    parser.add_argument("--runs", type=int, default=4,
+                        help="On/off measurement pairs per configuration (use an even count for balanced order).")
     parser.add_argument("--threads", type=int, default=16)
     parser.add_argument("--language", default="ca")
     parser.add_argument("--beam-size", type=int, default=5, help="Whisper beam size.")
@@ -225,13 +227,16 @@ def main():
     parser.add_argument("--model-path", help=argparse.SUPPRESS)
     parser.add_argument("--compute-type", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be positive")
 
     if args.worker:
         return worker(args)
 
     reference = Path(args.reference).read_text() if args.reference else None
     results = []
-    print(f"{'model':<12} {'compute':<13} {'mode':<8} {'avg (s)':>8} {'std (s)':>8} {'RTF':>6}")
+    print(f"{'model':<12} {'compute':<13} {'mode':<8} {'median (s)':>10} "
+          f"{'avg (s)':>8} {'std (s)':>8} {'RTF':>6}")
     for name in args.models:
         family = FAMILIES.get(name)
         if family:
@@ -241,22 +246,34 @@ def main():
             model_path = Path(name) if Path(name).is_dir() else Path(args.models_dir) / name
         args.model_name = name if family else ""
         for compute_type in args.compute_types or (family or {}).get("compute_types", ["int8_float32", "float32"]):
+            pairs = []
+            modes = ("fused", "unfused")
+            for i in range(args.runs):
+                order = modes if i % 2 == 0 else modes[::-1]
+                samples = {mode: run_worker(args, model_path, compute_type, mode == "fused")
+                           for mode in order}
+                quality, identical = compare(samples["fused"], samples["unfused"], reference)
+                pairs.append(dict(samples, order=order, quality=quality, identical=identical))
+
             runs = {}
-            for fused in (True, False):
-                runs[fused] = run_worker(args, model_path, compute_type, fused)
-                mean, std, rtf = summarize(runs[fused])
+            for mode in modes:
+                runs[mode] = dict(pairs[-1][mode], times=[pair[mode]["times"][0] for pair in pairs])
+                median, mean, std, rtf = summarize(runs[mode])
+                runs[mode]["median_seconds"] = median
                 print(f"{name if family else model_path.name:<12} {compute_type:<13} "
-                      f"{'fused' if fused else 'unfused':<8} {mean:8.2f} {std:8.2f} "
+                      f"{mode:<8} {median:10.2f} {mean:8.2f} {std:8.2f} "
                       f"{'-' if rtf is None else format(rtf, '6.3f'):>6}", flush=True)
 
-            on, off = runs[True], runs[False]
-            speedup = statistics.mean(off["times"]) / statistics.mean(on["times"])
-            quality, identical = compare(on, off, reference)
-            print(f"  -> fused is {speedup:.2f}x vs unfused; {quality}; "
-                  f"outputs {'identical' if identical else 'differ'}", flush=True)
+            on, off = runs["fused"], runs["unfused"]
+            speedup = off["median_seconds"] / on["median_seconds"]
+            matches = sum(pair["identical"] for pair in pairs)
+            quality = f"{matches}/{len(pairs)} pairs match exactly"
+            print(f"  -> fused is {speedup:.2f}x vs unfused (ratio of medians); {quality}", flush=True)
+            for i, pair in enumerate(pairs, 1):
+                print(f"    Pair {i}: {pair['quality']}", flush=True)
             results.append({"model": name if family else model_path.name, "compute_type": compute_type,
                             "fused": on, "unfused": off, "speedup": speedup, "quality": quality,
-                            "identical": identical})
+                            "identical": matches == len(pairs), "pairs": pairs})
 
     if args.output:
         Path(args.output).write_text(json.dumps(results, indent=1))

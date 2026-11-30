@@ -386,7 +386,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.cpu-attention-benchmark
     needs: [build-python-wheels]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

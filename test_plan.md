@@ -61,3 +61,17 @@ Check for transcript changes and slower configurations before calling a result a
 - Run the shared wheel protocol on the available production platforms, including Linux arm64, macOS arm64 with the thread pool, and Intel x86-64.
 
 ## Results
+
+[GitHub benchmark run 46432398812](https://github.com/jordimas/CTranslate2/actions/runs/46432398812) uses harness `78d5787a` and the pinned wheel artifacts. Runner results are pending.
+
+Local: Apple M4 Pro, macOS 15.7.7 arm64, Accelerate (FP32) and Ruy (INT8), Python 3.12.16, two threads. The wheel SHA-256 is `d21d94cc995edebbcab789ec3ed9750948369b1631fc12d7d66503e1fc8a4f5c`. The local runner generated the LibriSpeech input; verify its SHA-256 (`e1cacf6d2337dbd7cd163e59b3cba20887a60c2363e641c826ec34433eadfffb`) against the CI artifact before comparing. Model revisions: medium `08e178d48790749d25932bbc082711ddcfdfbc4f`, large-v3 `edaa852ec7e145841d8ffdb056a99866b5f0a478`.
+
+These comparisons measure the effect of enabling fusion in the same wheel. Negative latency change means faster.
+
+| Whisper model | Compute | ON median (s) | OFF median (s) | Latency change | Speedup | Identical transcripts |
+|---|---|---:|---:|---:|---:|---:|
+| medium | `int8_float32` | 25.93 | 27.04 | −4.1% | 1.04× | 4/4 |
+| medium | `float32` | 26.25 | 30.42 | −13.7% | 1.16× | 4/4 |
+| large-v3 | `int8_float32` | 49.48 | 50.54 | −2.1% | 1.02× | 4/4 |
+
+Large-v3 FP32 is still running locally. Background desktop activity may affect the smaller differences.

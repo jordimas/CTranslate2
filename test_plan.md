@@ -15,41 +15,29 @@ Download the `cpu-attention-<runner>` artifacts and record the run ID. For compa
 ## Shared protocol for every machine
 
 1. **Download the wheel. Never build it locally.** Use only a CPython 3.12 wheel from [Actions run 46420723975](https://github.com/jordimas/CTranslate2/actions/runs/46420723975), built at `62a5991746ea78899691be3d2f0ef6614c32da8c`. On the run page, download the `python-wheels-*` artifact matching your OS and architecture. Choose the `cp312-cp312` wheel inside it and record its filename and SHA-256. If the matching artifact or wheel is unavailable, mark that configuration untested. This run provides candidate wheels only; the shared comparison is fusion on/off in that same wheel.
-2. **Share the inputs once.** The coordinator prepares one bundle: `librispeech-60s.f32` and `environment.json` from a separate `cpu-attention-<runner>` artifact, the exact `medium` and `large-v3` model directories at the revisions recorded there, and a pinned `requirements-whisper.txt` that excludes CTranslate2. Record the input artifact's run ID, the full harness SHA, model revisions, and audio and model file SHA-256 hashes in the manifest. Verify the files against it. The harness commit is pinned independently of the wheel commit; use `2e4b31ec` (or its full SHA) for the alternating benchmark.
-3. **Set up a clean environment.** In a new Python 3.12 environment, install the downloaded wheel with `python -m pip install --only-binary=:all: -r requirements-whisper.txt "path/to/downloaded.whl"` (replace the wheel path). Use the same Python patch release where available and record `python --version` and `python -m pip freeze`. From the repository, set `HARNESS_SHA` to the full SHA from the manifest and check out the harness once:
+2. **Reuse one CI input artifact.** The coordinator shares `librispeech-60s.f32` and `environment.json` from one `cpu-attention-<runner>` artifact. Put both files in `inputs/`. Record the artifact's run ID and the full commit SHA of the shared runner and harness. Pin that SHA independently of the wheel commit. For dependencies, use the runner's CI requirements; compare the recorded package versions with the CI artifact and use shared platform-specific pip constraints if needed to match transitive versions.
+3. **Prepare the run.** Create and activate a clean Python 3.12 virtual environment. From the repository, set `HARNESS_SHA` to the full commit SHA used for the CI benchmark, which must include the runner's `--inputs-dir` option. Check it out once:
 
    ```sh
    git worktree add --detach ../ct2-benchmark-harness "$HARNESS_SHA"
-   git -C ../ct2-benchmark-harness rev-parse HEAD
    ```
 
-   In PowerShell, use `$env:HARNESS_SHA` if you set it as an environment variable. Run from the repository with the shared clip at `inputs/librispeech-60s.f32` and the model directories under `inputs/models/`.
-4. **Match CI's CPU settings.** Run on an idle machine, one benchmark at a time, with no manual CPU affinity or overrides for CPU ISA or GEMM backend. Use a fresh shell and set these variables:
-
-   POSIX shell (Linux/macOS):
-
-   ```sh
-   export CT2_VERBOSE=1 PYTHONUNBUFFERED=1 PYTHONUTF8=1
-   export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 VECLIB_MAXIMUM_THREADS=2
-   ```
-
-   PowerShell (Windows):
-
-   ```powershell
-   $env:CT2_VERBOSE = '1'; $env:PYTHONUNBUFFERED = '1'; $env:PYTHONUTF8 = '1'
-   $env:OMP_NUM_THREADS = '2'; $env:MKL_NUM_THREADS = '2'
-   $env:OPENBLAS_NUM_THREADS = '2'; $env:VECLIB_MAXIMUM_THREADS = '2'
-   ```
-
-5. **Run the exact command below.** Activate the environment and verify `python -m pip show ctranslate2` points to it. The command works in POSIX shells and PowerShell.
+   In PowerShell, use `$env:HARNESS_SHA` if set as an environment variable. From the original checkout, put exactly one downloaded `cp312-cp312` wheel in `candidate-wheels/`. Run on an idle machine with no manual CPU affinity, CPU ISA, or GEMM backend overrides.
+4. **Run the same wheel runner as CI.** It installs the wheel and CI dependencies, verifies the audio checksum, and fetches the recorded model revisions. It sets the same benchmark arguments and thread limits as CI. Run this from the original checkout in either a POSIX shell or PowerShell:
 
    ```text
-   python ../ct2-benchmark-harness/tools/benchmark_encoder_fuse.py --models medium large-v3 --compute-types int8_float32 float32 --models-dir inputs/models --audio inputs/librispeech-60s.f32 --duration 60 --language en --beam-size 5 --threads 2 --runs 4 --output candidate.json > candidate.log 2>&1
+   python -u -X utf8 ../ct2-benchmark-harness/tools/release-gates/benchmark_cpu_attention.py --inputs-dir inputs > benchmark.log 2>&1
    ```
 
-6. **Return `candidate.json`, `candidate.log`, and metadata.** Include the manifest, Python version and package list, wheel filename and hash, OS version, CPU model and architecture, and active GEMM and threading backends from the logs or build metadata. Flag any deviation so it can be grouped separately.
+5. **Return `attention-results/` and `benchmark.log`.** Include the reference artifact ID, harness SHA, and CPU model. `environment.json` records the wheel hash, audio hash, model revisions, Python version, packages, and thread limits. Flag differences in wheel, dependencies, or run conditions. The CI job normally builds from the dispatched commit, so its wheel can differ from the pinned local wheel; compare wheel hashes before treating runs as repeats.
 
-`--runs 4` means ON/OFF, OFF/ON, ON/OFF, OFF/ON for each model and compute type. Each measurement starts a fresh process with one warm-up and one timed run. Whisper uses temperature 0 with no sampling fallback. Candidate on/off isolates fusion. A separate comparison with `master` is needed to check for regressions against `master`.
+Both paths run four pairs per model and compute type: ON/OFF, OFF/ON, ON/OFF, OFF/ON. Each measurement starts a fresh process with one warm-up and one timed run. Fusion on/off isolates its effect in the candidate wheel. A separate comparison with `master` is needed to check for regressions against `master`.
+
+## Match a real deployment
+
+Run the two-thread CI profile as a common reference. In a separate run directory, repeat with the thread count your application actually uses. Pass `--user-threads 0` if it leaves `cpu_threads` at the faster-whisper default. If you have no target deployment and the machine has at least four physical cores available, use `--user-threads 4` as a desktop or server comparison. Keep the same wheel and reference inputs. Use the deployment's CPU affinity and environment settings if it sets them; this profile leaves backend thread limits unchanged. Record the application's settings and keep these results separate from the CI profile.
+
+This changes CPU settings while holding the workload and decoding options fixed. The shared workload uses one transcription at a time; batched or concurrent production traffic needs a separate test.
 
 ## Additional local workloads
 

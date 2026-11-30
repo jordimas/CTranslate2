@@ -401,14 +401,6 @@ jobs:
             artifact: python-wheels-macOS-x86_64
           - os: windows-2022
             artifact: python-wheels-Windows-auto64
-    env:
-      CT2_VERBOSE: "1"
-      PYTHONUNBUFFERED: "1"
-      PYTHONUTF8: "1"
-      OMP_NUM_THREADS: "2"
-      MKL_NUM_THREADS: "2"
-      OPENBLAS_NUM_THREADS: "2"
-      VECLIB_MAXIMUM_THREADS: "2"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -422,7 +414,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p attention-results
-          python tools/release-gates/benchmark_cpu_attention.py 2>&1 | tee attention-results/benchmark.log
+          python -u -X utf8 tools/release-gates/benchmark_cpu_attention.py 2>&1 | tee attention-results/benchmark.log
       - uses: actions/upload-artifact@v6
         if: always()
         with:

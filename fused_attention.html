@@ -78,7 +78,7 @@
             <th scope="col">INT8 GEMM</th>
             <th scope="col">CPU threading</th>
             <th scope="col">Fused path</th>
-            <th scope="col">Results from the test plan</th>
+            <th scope="col">Historical results</th>
           </tr>
         </thead>
         <tbody>
@@ -105,7 +105,7 @@
             <td>
               Local EPYC 7B13 build. Whisper was 1.01–1.04× as fast with fusion enabled.
               XLM-R int8 was 1.13× as fast. Retained outputs matched in all nine cases.
-              <a href="test_plan.md#epyc-full-matrix-rerun-with-transformers-5-2026-11-29">EPYC rerun</a>
+              <a href="cpu_attention_benchmark_history.md#epyc-full-matrix-rerun-with-transformers-5-2026-11-29">EPYC rerun</a>
             </td>
           </tr>
           <tr>
@@ -118,7 +118,7 @@
             <td>
               The earlier 256-query CI wheel passed. Whisper WER was unchanged and throughput
               rose 4.4% in FP32 and 7.2% in int8 versus PyPI 4.9.0.
-              <a href="test_plan.md#release-gate-with-the-block-wise-kernel-fork-run-45018654845-commit-bc96a06c7">Release gate</a>
+              <a href="cpu_attention_benchmark_history.md#release-gate-with-the-block-wise-kernel-fork-run-45018654845-commit-bc96a06c7">Release gate</a>
             </td>
           </tr>
           <tr>
@@ -132,7 +132,7 @@
               The earlier CI wheel passed, with an int8 Whisper WER increase of 0.0022.
               In a local M4 Pro OpenMP build, Whisper and NLLB were 1.22–1.39× as fast with
               fusion enabled, and the retained outputs matched.
-              <a href="test_plan.md#results-of-2026-11-29">M4 Pro rerun</a>
+              <a href="cpu_attention_benchmark_history.md#results-of-2026-11-29">M4 Pro rerun</a>
             </td>
           </tr>
           <tr>
@@ -175,7 +175,7 @@
     <p>
       The release gates compare against PyPI 4.9.0. The local benchmarks compare the same
       build with fusion enabled and disabled.
-      <a href="test_plan.md#release-gate-with-the-block-wise-kernel-fork-run-45018654845-commit-bc96a06c7">Platform results</a>
+      <a href="cpu_attention_benchmark_history.md#release-gate-with-the-block-wise-kernel-fork-run-45018654845-commit-bc96a06c7">Platform results</a>
     </p>
     <p>
       The separate Linux and Windows ROCm release wheels use oneDNN 3.10.2 on AMD CPUs.

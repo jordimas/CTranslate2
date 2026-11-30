@@ -60,7 +60,32 @@ Check for transcript changes and slower configurations before calling a result a
 
 - Run the shared wheel protocol on the available production platforms, including Linux arm64, macOS arm64 with the thread pool, and Intel x86-64.
 
-## Results
+## Version 2: small-operation parallel threading
+
+Version 2 adds serial execution for quantization with at most 8 rows and 65,536 elements, and GEMM output conversion with at most 8 rows and 8,192 elements. Larger operations keep the existing scheduling. Matrix multiplication threading is unchanged.
+
+Benchmark Version 2 across every machine used for Version 1. Compare Version 1 and Version 2 with fusion enabled in both, using the same pinned harness, inputs, model revisions, dependencies, thread settings, and production build configuration. Alternate version order across four pairs. Record both wheel hashes and build commits. The existing fusion ON/OFF comparison remains a separate check; it does not isolate this scheduling change.
+
+Version 2 production wheels are not yet pinned. Do not use the Version 1 wheel from run `46420723975` as the Version 2 candidate.
+
+| Machine | Version 1 vs Version 2 | Status |
+|---|---|---|
+| Apple M4 Pro, macOS arm64 | medium / large-v3, FP32 / INT8 | Pending |
+| AMD Ryzen AI Max+ PRO 395, Linux x86-64 | medium / large-v3, FP32 / INT8 | Pending |
+| Intel Core i9-9880H, macOS x86-64 | medium / large-v3, FP32 / INT8 | Pending |
+| AMD EPYC 7B13, Linux x86-64 | medium / large-v3, FP32 / INT8 | Production-wheel comparison pending |
+| CI runners: Linux x86-64 / arm64, macOS arm64 / Intel, Windows x86-64 | medium / large-v3, FP32 / INT8 | Pending |
+
+Local EPYC source-build evidence, separate from the shared production-wheel protocol: English 60-second audio, INT8, beam 5, eight physical cores pinned to CPUs 0-7, oneDNN 3.1.1, fusion enabled. Same experimental library with the thresholds disabled/enabled, one warm-up and three timed runs per configuration; mean and sample standard deviation. Every transcription segment and score and the encoder hashes matched. These results do not replace the machine matrix above.
+
+| Whisper model | Compute | Version 1 avg (s) | Version 1 std | Version 2 avg (s) | Version 2 std | Speedup | Quality |
+|---|---|---:|---:|---:|---:|---:|---|
+| medium | `int8_float32` | 32.42 | 0.80 | 28.36 | 0.95 | 1.143× | Exact |
+| large-v3 | `int8_float32` | 108.81 | 0.44 | 99.35 | 2.43 | 1.095× | Exact |
+
+## Version 1 results
+
+These results describe the original fused-attention implementation, before the small-operation parallel threading thresholds were added. Keep them as the Version 1 reference; the new thresholds are not included in the wheel measurements below.
 
 [GitHub benchmark run 46432398812](https://github.com/jordimas/CTranslate2/actions/runs/46432398812) uses harness `78d5787a` and the pinned wheel artifacts. Runner results are pending.
 

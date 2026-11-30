@@ -1,5 +1,7 @@
 # Test plan: CPU fused attention
 
+See [CPU fused attention design](fused_attention.html) for how the kernel works and which factors affect benchmark results.
+
 Benchmark artifacts under `benchmark-results/` and experimental tools under `tools/onednn_attention_plan/` are retained locally and ignored by Git. Links to those paths refer to local files; the result tables below remain versioned.
 
 Goal: check that the CPU fused attention (branch `perf/cpu-attention-transpose-softmax`) speeds up Whisper end to end compared with `master`, without changing the transcripts.
@@ -35,6 +37,12 @@ The non-Whisper models are converted from the Hugging Face cache on first use (n
    - On `master` the fused path does not exist, so the fused and unfused runs are the same code. Use only the `unfused` rows as the baseline (the script still runs both; ignore the `fused` rows and the speedup line).
    - On the branch, the script compares fused on and off in the same build.
 3. Copy the printed tables (avg, std, RTF, speedup, quality) into the Results section.
+
+For the Whisper portion on production wheels, manually dispatch the `CI` workflow with
+`cpu-attention-benchmark=true`. It tests medium and large-v3 in both compute types on
+60 seconds of English LibriSpeech using two threads, beam 5, temperature 0, one warm-up,
+and three timed runs. Each job compares fusion on and off in the same wheel and archives
+the audio, wheel and model metadata, timings, transcripts, and CPU backend logs.
 
 ## Results
 

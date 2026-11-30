@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CPU fused attention</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      max-width: 59rem;
+      margin: 3rem auto;
+      padding: 0 1.25rem;
+      font: 1rem/1.6 system-ui, sans-serif;
+    }
+    h1, h2 { line-height: 1.2; }
+    main > p, main > ul { max-width: 70ch; }
+    li + li { margin-top: .45rem; }
+    .table-scroll { overflow-x: auto; }
+    table {
+      width: 100%;
+      min-width: 53rem;
+      border-collapse: collapse;
+      font-size: .9rem;
+    }
+    th, td {
+      padding: .55rem .65rem;
+      border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+      text-align: left;
+      vertical-align: top;
+    }
+    th:last-child { width: 30%; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>CPU fused attention</h1>
+    <h2>Factors that affect benchmark results</h2>
+    <ul>
+      <li>
+        <strong>Allocation and page faults.</strong> Regular attention materializes a
+        score tensor that can exceed 100 MB per layer. In an earlier operator benchmark,
+        regular attention on the M4 Pro with Accelerate took 31.3 ms with fresh buffers
+        and 18.7 ms with reused buffers. Fresh buffers added about 0.7 ms in the Linux ARM
+        container with OpenBLAS. Both the OS and the GEMM backend changed in that comparison.
+      </li>
+      <li>
+        <strong>Block size and cache.</strong> The current non-oneDNN path uses blocks of
+        up to 64 queries, or about 375 KiB of scores for 1,500 keys. Earlier experiments
+        with 256 queries reduced repeated key and value packing but needed about 1.5 MiB
+        of scores at that shape. Cache size, shared cache use, and thread count can affect
+        the tradeoff.
+      </li>
+      <li>
+        <strong>GEMM backend.</strong> Whole-head processing on oneDNN uses about 72 MB of
+        score scratch for Whisper large-v3 with eight workers, reducing the memory savings
+        compared with query blocking.
+      </li>
+      <li>
+        <strong>Sequence length.</strong> Whisper’s encoder uses 1,500 positions and benefits
+        from skipping the full score tensor. Calls with fewer than 32 queries, including
+        single-token decoding, or more than 8,192 keys use regular attention.
+      </li>
+    </ul>
+
+    <h2 id="wheel-configurations">Production Python wheels</h2>
+    <p>
+      These are the default CPU backends selected by the PyPI wheel build recipes. The
+      fused path follows the FP32 GEMM backend even when the model uses
+      <code>int8_float32</code>. <a href="src/cpu/backend.cc">Runtime backend selection</a>
+    </p>
+    <div class="table-scroll" role="region" aria-labelledby="wheel-configurations" tabindex="0">
+      <table aria-labelledby="wheel-configurations">
+        <thead>
+          <tr>
+            <th scope="col">PyPI wheel</th>
+            <th scope="col">Hardware to test</th>
+            <th scope="col">FP32 GEMM</th>
+            <th scope="col">INT8 GEMM</th>
+            <th scope="col">CPU threading</th>
+            <th scope="col">Fused path</th>
+            <th scope="col">Results from the test plan</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Linux x86-64, manylinux 2.28</td>
+            <td>Intel Xeon or Core</td>
+            <td>MKL 2025.3</td>
+            <td>MKL</td>
+            <td>Compiler OpenMP</td>
+            <td>64-query blocks</td>
+            <td>
+              The earlier 256-query CI wheel passed on Intel with MKL. Whisper WER was
+              unchanged in both compute types.
+              <a href="https://github.com/jordimas/CTranslate2/actions/runs/45018654845/job/137211418916">CI log</a>
+            </td>
+          </tr>
+          <tr>
+            <td>Linux x86-64, manylinux 2.28</td>
+            <td>AMD EPYC or Ryzen</td>
+            <td>oneDNN 3.1.1</td>
+            <td>oneDNN</td>
+            <td>Compiler OpenMP</td>
+            <td>Whole head</td>
+            <td>
+              Local EPYC 7B13 build. Whisper was 1.01–1.04× as fast with fusion enabled.
+              XLM-R int8 was 1.13× as fast. Retained outputs matched in all nine cases.
+              <a href="test_plan.md#epyc-full-matrix-rerun-with-transformers-5-2026-11-29">EPYC rerun</a>
+            </td>
+          </tr>
+          <tr>
+            <td>Linux AArch64, manylinux 2.28</td>
+            <td>Graviton or Ampere</td>
+            <td>OpenBLAS 0.3.26</td>
+            <td>Ruy</td>
+            <td>Compiler OpenMP</td>
+            <td>64-query blocks</td>
+            <td>
+              The earlier 256-query CI wheel passed. Whisper WER was unchanged and throughput
+              rose 4.4% in FP32 and 7.2% in int8 versus PyPI 4.9.0.
+              <a href="test_plan.md#release-gate-with-the-block-wise-kernel-fork-run-45018654845-commit-bc96a06c7">Release gate</a>
+            </td>
+          </tr>
+          <tr>
+            <td>macOS arm64</td>
+            <td>Apple M-series</td>
+            <td>Accelerate</td>
+            <td>Ruy</td>
+            <td>CTranslate2 thread pool</td>
+            <td>64-query blocks</td>
+            <td>
+              The earlier CI wheel passed, with an int8 Whisper WER increase of 0.0022.
+              In a local M4 Pro OpenMP build, Whisper and NLLB were 1.22–1.39× as fast with
+              fusion enabled, and the retained outputs matched.
+              <a href="test_plan.md#results-of-2026-11-29">M4 Pro rerun</a>
+            </td>
+          </tr>
+          <tr>
+            <td>macOS x86-64</td>
+            <td>Intel Mac</td>
+            <td>MKL 2023.2</td>
+            <td>MKL</td>
+            <td>Intel OpenMP</td>
+            <td>64-query blocks</td>
+            <td></td>
+          </tr>
+          <tr>
+            <td>Windows x64</td>
+            <td>Intel Core or Xeon</td>
+            <td>MKL 2025.3</td>
+            <td>MKL</td>
+            <td>Intel OpenMP</td>
+            <td>64-query blocks</td>
+            <td>
+              The 64-query CI wheel passed the release gate on Intel with MKL.
+              <a href="https://github.com/jordimas/CTranslate2/actions/runs/46319226697/job/141541719987">CI log</a>
+            </td>
+          </tr>
+          <tr>
+            <td>Windows x64</td>
+            <td>AMD Ryzen or EPYC</td>
+            <td>oneDNN 3.1.1</td>
+            <td>oneDNN</td>
+            <td>Intel OpenMP</td>
+            <td>Whole head</td>
+            <td>
+              An earlier CI wheel passed on AMD with oneDNN and unchanged Whisper WER.
+              That revision predates the whole-head path.
+              <a href="https://github.com/jordimas/CTranslate2/actions/runs/45018654845/job/137211418949">CI log</a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The release gates compare against PyPI 4.9.0. The local benchmarks compare the same
+      build with fusion enabled and disabled.
+      <a href="test_plan.md#release-gate-with-the-block-wise-kernel-fork-run-45018654845-commit-bc96a06c7">Platform results</a>
+    </p>
+    <p>
+      The separate Linux and Windows ROCm release wheels use oneDNN 3.10.2 on AMD CPUs.
+      <a href="python/tools/prepare_build_environment_linux_rocm.sh">Linux ROCm recipe</a> ·
+      <a href="python/tools/prepare_build_environment_windows_rocm.sh">Windows ROCm recipe</a>
+    </p>
+    <p>
+      The M4 Pro benchmarks used a local OpenMP build. The PyPI wheel uses the CTranslate2
+      thread pool, so rerun that wheel to measure production behavior. Set
+      <code>CT2_VERBOSE=1</code> to record the selected CPU instruction set and GEMM backends.
+      <a href=".github/workflows/ci.yml">Wheel build matrix</a> ·
+      <a href="python/tools/prepare_build_environment_linux.sh">Linux recipe</a> ·
+      <a href="python/tools/prepare_build_environment_macos.sh">macOS recipe</a> ·
+      <a href="python/tools/prepare_build_environment_windows.sh">Windows recipe</a>
+    </p>
+
+    <h2>How the kernel works</h2>
+    <p>
+      For each block of <code>nq</code> queries, compute
+      <code>scores = scale × QK<sup>T</sup></code>, apply row-wise softmax with the key-length
+      mask, and compute <code>out = scores × V</code>. The kernel reuses an
+      <code>nq × max_length</code> score buffer for the next block. This reduces peak scratch
+      memory and gives the CPU a chance to consume the scores while they are still in cache.
+    </p>
+    <p><a href="src/ops/fused_attention.cc">Kernel source</a> · <a href="test_plan.md">Test plan and benchmark results</a></p>
+
+    <h2>Numerical compatibility</h2>
+    <p>
+      The original online softmax changed int8 transcripts and increased WER by 0.0156 in
+      the Linux ARM release gate. Small rounding differences can change the quantized
+      activations in the next layer. Reusing <code>cpu::softmax</code> restored agreement
+      in the ARM encoder check and release gate.
+    </p>
+    <p>
+      oneDNN can also round float32 GEMMs differently when their dimensions change. Its
+      fused path processes whole heads and keeps the original query and key dimensions,
+      including masked keys.
+    </p>
+
+    <h2>Other CPU attention implementations</h2>
+    <ul>
+      <li><a href="https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/native/cpu/FlashAttentionKernel.cpp">PyTorch</a> uses blocked attention with online softmax.</li>
+      <li><a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cpu/ops.cpp">llama.cpp</a> implements <code>ggml_compute_forward_flash_attn_ext</code>.</li>
+      <li><a href="https://github.com/openvinotoolkit/openvino/blob/master/src/plugins/intel_cpu/src/nodes/scaled_attn.cpp">OpenVINO</a> has CPU kernels for scaled dot product attention.</li>
+      <li><a href="https://github.com/uxlfoundation/oneDNN/blob/main/src/graph/backend/dnnl/kernels/sdp_decomp.cpp">oneDNN</a> provides scaled dot product attention through its Graph API.</li>
+      <li><a href="https://github.com/vllm-project/vllm/blob/main/csrc/cpu/cpu_attn_impl.hpp">vLLM</a> has CPU paged attention variants for AVX, AMX, and NEON.</li>
+    </ul>
+  </main>
+</body>
+</html>

@@ -154,44 +154,7 @@ namespace ctranslate2 {
           if (use_dnnl)
             max_length = tk;
 
-          // Attention for one block of nq queries: scores = scale * Q K^T, then a row-wise
-          // softmax (masked by the key lengths), then out = scores V. The nq x max_length
-          // scores are a small scratch buffer instead of the full score tensor.
-          //
-          // Other CPU implementations of this kernel (blocked/fused attention):
-          // - PyTorch (cpu_flash_attention, blocked with online softmax):
-          //   https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/native/cpu/FlashAttentionKernel.cpp
-          // - llama.cpp (ggml_compute_forward_flash_attn_ext):
-          //   https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cpu/ops.cpp
-          // - OpenVINO (CPU plugin, scaled dot product attention kernels):
-          //   https://github.com/openvinotoolkit/openvino/blob/master/src/plugins/intel_cpu/src/nodes/scaled_attn.cpp
-          // - oneDNN (graph API SDPA, fused/decomposed kernels):
-          //   https://github.com/uxlfoundation/oneDNN/blob/main/src/graph/backend/dnnl/kernels/sdp_decomp.cpp
-          // - vLLM (CPU paged attention, AVX/AMX/NEON variants):
-          //   https://github.com/vllm-project/vllm/blob/main/csrc/cpu/cpu_attn_impl.hpp
-          //
-          // Benefit: no large score tensor is allocated per layer and the scores stay in cache,
-          // while the GEMMs and softmax are the same as the regular path, so the output is identical.
-          //
-          // What took work to get right:
-          // - Softmax: an online softmax changed the int8 transcripts and failed the ARM release
-          //   gate (WER +0.0156), because rounding differences are amplified when the attention
-          //   output is quantized to int8. Reusing cpu::softmax fixed it: the output is
-          //   bit-identical on the backends tested.
-          // - oneDNN: blocking the queries changes its float32 GEMM rounding, which still differs
-          //   in int8. There the fix is whole-head fusion (see use_dnnl).
-          // - Block size: 64-query blocks were slower than the regular path because the keys are
-          //   repacked in every block. 256 queries is the compromise.
-          //
-          // Why the gain varies by machine:
-          // - Allocator: the regular path allocates a 100+ MB score tensor per layer. macOS does
-          //   not cache it, so every layer pays page faults; on Linux the cost is small.
-          // - GEMM backend: oneDNN rounds differently when queries are blocked, so it uses
-          //   whole-head fusion with more scratch (about 72 MB for Whisper large-v3) and saves less.
-          // - Sequence length: Whisper's encoder (1500 keys) gains the most; decode steps and
-          //   more than 8192 keys use the regular path.
-          // - Likely, not measured: cache sizes (1.5 MB of scores fits the M4 L2, not an EPYC
-          //   core's 512 KB L2) and thread count (many threads mean fewer, larger blocks each).
+          // CPU fused attention design and benchmarks: ../../fused_attention.html
           cpu_primitives::gemm(/*a_is_packed=*/false, /*b_is_packed=*/false,
                                /*transpose_a=*/false, /*transpose_b=*/true,
                                nq, max_length, depth,

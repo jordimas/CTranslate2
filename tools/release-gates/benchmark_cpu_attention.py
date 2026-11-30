@@ -36,7 +36,8 @@ def main():
         if len(audio_bytes) != 60 * 16000 * 4:
             raise RuntimeError("Expected 60 seconds of mono 16 kHz float32 reference audio")
 
-    dependencies = ("faster-whisper", "datasets", "soundfile")
+    # faster-whisper 1.0.2 imports requests without declaring it.
+    dependencies = ("faster-whisper", "requests", "datasets", "soundfile")
     requirements = [
         line
         for line in (gate_dir / "requirements.txt").read_text().splitlines()

@@ -100,3 +100,21 @@ Local: Intel Core i9-9880H (8 cores / 16 threads), macOS 26.5 x86-64, MKL for SG
 - **The `int8_float32` transcripts differ in every pair.** WER between ON and OFF is 0.0274 for medium and 0.0340 for large-v3, the same in all four pairs (the text is deterministic, ON and OFF each give one text). `float32` is identical (WER 0.0000, 4/4). The M4 Pro and Ryzen runs above have identical `int8_float32` transcripts, so this is specific to this machine's MKL path. The cause was not isolated; the plan's EPYC notes found that rounding in the float32 GEMM can change quantized activations, and whether that explains it here was not tested. Not checked: whether the changed transcripts are better or worse.
 - **This is the MKL path.** The log selects MKL for SGEMM and int8 GEMM (`CT2_USE_MKL` unset), so the fused kernel here is the query-blocked one, unlike the oneDNN whole-head path on the Ryzen machine.
 - Other local work (an interleaved master-vs-branch comparison of source builds on the same machine, 8 threads, 30 s of audio) found the branch 9-15% faster with differing `int8_float32` transcripts; those source builds are not the CI wheel and are not part of this protocol.
+
+### Local Linux x86-64 production-wheel repeat
+
+AMD EPYC 7B13, two threads, no CPU pinning, AVX2, and oneDNN for both FP32 and INT8 GEMMs. Used the CPython 3.12 Linux x86-64 wheel from run `46420723975` (SHA-256 `1679ed0d51d35bf183829070cf44ab5f0ca23d71e203877cac36be32e74b2874`) and the committed harness at `78d5787a368e00f234aebb9e36827bf3d18974d6`. Reused the audio and model revisions from [Linux CI artifact 15394862823](https://github.com/jordimas/CTranslate2/actions/runs/46432398812/artifacts/15394862823). The wheel hash, audio hash, model revisions, dependency versions, and thread settings matched the reference. The local Python version was 3.12.15 (CI used 3.12.16).
+
+| Whisper model | Compute | ON median (s) | OFF median (s) | Latency change | Speedup | Identical transcripts |
+|---|---|---:|---:|---:|---:|---:|
+| medium | `int8_float32` | 31.49 | 32.39 | −2.8% | 1.03× | 4/4 |
+| medium | `float32` | 51.25 | 51.80 | −1.1% | 1.01× | 4/4 |
+| large-v3 | `int8_float32` | 92.98 | 93.96 | −1.0% | 1.01× | 4/4 |
+
+| Whisper model | Compute | ON mean ± SD (s) | OFF mean ± SD (s) | RTF (ON / OFF) |
+|---|---|---:|---:|---:|
+| medium | `int8_float32` | 31.73 ± 0.58 | 32.43 ± 0.28 | 0.529 / 0.540 |
+| medium | `float32` | 51.31 ± 0.41 | 51.86 ± 0.69 | 0.855 / 0.864 |
+| large-v3 | `int8_float32` | 93.69 ± 1.98 | 93.95 ± 0.56 | 1.562 / 1.566 |
+
+All 12 completed pairs had WER 0.0000. The medium FP32 and large-v3 INT8 median differences are within the observed timing spread. The run stopped after large-v3 INT8. Large-v3 FP32 is untested in this repeat. Results come from the retained benchmark log because the harness writes the final JSON only when the full matrix finishes.

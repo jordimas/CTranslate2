@@ -75,3 +75,14 @@ These comparisons measure the effect of enabling fusion in the same wheel. Negat
 | large-v3 | `int8_float32` | 49.48 | 50.54 | −2.1% | 1.02× | 4/4 |
 
 Large-v3 FP32 is still running locally. Background desktop activity may affect the smaller differences.
+
+Local: AMD Ryzen AI Max+ PRO 395 (16 cores / 32 threads), Linux 7.0 x86-64, oneDNN for both SGEMM and int8 GEMM (not Intel, so MKL is off), AVX2 kernels selected, Python 3.12.12, two threads, run on 2026-11-30 with no CPU pinning. The wheel is `ctranslate2-4.9.1-cp312-cp312-manylinux_2_27_x86_64` from [Actions run 46420723975](https://github.com/jordimas/CTranslate2/actions/runs/46420723975), SHA-256 `1679ed0d51d35bf183829070cf44ab5f0ca23d71e203877cac36be32e74b2874`. Harness `d503dce0f` (checked out as a separate worktree, run from a work directory outside the repository). The local runner generated the LibriSpeech input and its SHA-256 (`e1cacf6d2337dbd7cd163e59b3cba20887a60c2363e641c826ec34433eadfffb`) equals the one from the M4 Pro run; the model revisions are the same as above. Deviation: harness `d503dce0f` predates the `requests` pin (`78d5787a3`), so `requests` 2.34.2 was installed into the clean virtual environment by hand after the first attempt failed with `ModuleNotFoundError: No module named 'requests'`; no timing from that attempt is kept. `environment.json` has `commit: null` because `GITHUB_SHA` is not set locally. Machine load was about 1 at the start.
+
+| Whisper model | Compute | ON median (s) | OFF median (s) | Latency change | Speedup | Identical transcripts |
+|---|---|---:|---:|---:|---:|---:|
+| medium | `int8_float32` | 18.64 | 20.65 | −9.7% | 1.11× | 4/4 |
+| medium | `float32` | 33.58 | 35.60 | −5.7% | 1.06× | 4/4 |
+| large-v3 | `int8_float32` | 31.58 | 35.43 | −10.9% | 1.12× | 4/4 |
+| large-v3 | `float32` | 110.17 | 112.94 | −2.5% | 1.03× | 4/4 |
+
+Every pair has WER 0.0000 between ON and OFF. The standard deviation of the ON and OFF times is 0.04-0.57 s (0.40 s for large-v3 `int8_float32` OFF), below the difference between them except for large-v3 `float32`, where the 2.8 s gap is about five times the 0.57 s standard deviation of the ON runs but only one repeat of four pairs. Two threads make `float32` large-v3 slower than real time (RTF 1.8). This machine uses the oneDNN whole-head path, so the 64-query block cap in the non-oneDNN path was not exercised.

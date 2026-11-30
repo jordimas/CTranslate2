@@ -8,7 +8,7 @@ Always use the checked-in [benchmark script](tools/benchmark_encoder_fuse.py). P
 
 ## Production wheels (CI)
 
-Manually run [CI](.github/workflows/ci.yml) with `cpu-attention-benchmark=true`. The committed [wheel runner](tools/release-gates/benchmark_cpu_attention.py) uses the shared harness to compare fusion on and off in the **same wheel**. It runs four alternating pairs per configuration: medium and large-v3 in `float32` and `int8_float32`, with 60 s of English LibriSpeech, two threads, beam 5, and temperature 0.
+Manually run [CI](.github/workflows/ci.yml) with `cpu-attention-benchmark=true` and `cpu-attention-wheel-run=46420723975`. This runs only the benchmark and downloads the same prebuilt wheels used by local testers. The committed [wheel runner](tools/release-gates/benchmark_cpu_attention.py) uses the shared harness to compare fusion on and off in the **same wheel**. It runs four alternating pairs per configuration: medium and large-v3 in `float32` and `int8_float32`, with 60 s of English LibriSpeech, two threads, beam 5, and temperature 0.
 
 Download the `cpu-attention-<runner>` artifacts and record the run ID. For comparisons across runs, use `environment.json` to verify the commit, input and model revisions, and dependencies. Check that the benchmark job, wrapper, harness, and helpers are unchanged. These timings measure the effect of fusion in the candidate wheel; they do not compare it with PyPI or `master`.
 
@@ -29,7 +29,7 @@ Download the `cpu-attention-<runner>` artifacts and record the run ID. For compa
    python -u -X utf8 ../ct2-benchmark-harness/tools/release-gates/benchmark_cpu_attention.py --inputs-dir inputs > benchmark.log 2>&1
    ```
 
-5. **Return `attention-results/` and `benchmark.log`.** Include the reference artifact ID, harness SHA, and CPU model. `environment.json` records the wheel hash, audio hash, model revisions, Python version, packages, and thread limits. Flag differences in wheel, dependencies, or run conditions. The CI job normally builds from the dispatched commit, so its wheel can differ from the pinned local wheel; compare wheel hashes before treating runs as repeats.
+5. **Return `attention-results/` and `benchmark.log`.** Include the reference artifact ID, harness SHA, and CPU model. `environment.json` records the wheel hash, audio hash, model revisions, Python version, packages, and thread limits. Compare wheel hashes for matching platforms and flag differences in inputs, dependencies, or run conditions.
 
 Both paths run four pairs per model and compute type: ON/OFF, OFF/ON, ON/OFF, OFF/ON. Each measurement starts a fresh process with one warm-up and one timed run. Fusion on/off isolates its effect in the candidate wheel. A separate comparison with `master` is needed to check for regressions against `master`.
 

@@ -12,9 +12,12 @@ on:
   workflow_dispatch:
     inputs:
       cpu-attention-benchmark:
-        description: Benchmark CPU fused attention with the production wheels
+        description: Run only the CPU fused attention benchmark
         type: boolean
         default: false
+      cpu-attention-wheel-run:
+        description: Actions run ID containing the production wheel artifacts
+        type: string
 
 env:
   MKL_VERSION: 2025.3
@@ -22,6 +25,7 @@ env:
 
 jobs:
   build-and-test-cpp-x86_64:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: ${{ matrix.os }}
     env:
       CT2_VERBOSE: 1
@@ -83,6 +87,7 @@ jobs:
           tests/ctranslate2_test tests/data
           
   build-and-test-cpp-x86_64-address_sanitizer:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: ubuntu-22.04
     env:
       CT2_VERBOSE: 1
@@ -126,6 +131,7 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1:print_stats=1 tests/ctranslate2_test tests/data
 
   build-and-test-cpp-x86_64-thread_sanitizer:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: ubuntu-22.04
     env:
       CT2_VERBOSE: 1
@@ -169,6 +175,7 @@ jobs:
           TSAN_OPTIONS="ignore_noninstrumented_modules=1:halt_on_error=1" tests/ctranslate2_test tests/data
 
   build-and-test-cpp-arm64:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: ${{ matrix.os }}
     env:
       CT2_VERBOSE: 1
@@ -227,6 +234,7 @@ jobs:
           tests/ctranslate2_test tests/data
 
   build-and-test-mps:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -324,6 +332,7 @@ jobs:
             python-mps-results.xml
 
   build-python-wheels:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -384,7 +393,9 @@ jobs:
 
   cpu-attention-benchmark:
     if: github.event_name == 'workflow_dispatch' && inputs.cpu-attention-benchmark
-    needs: [build-python-wheels]
+    permissions:
+      actions: read
+      contents: read
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -406,10 +417,30 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Record runner hardware and wheel source
+        shell: bash
+        env:
+          WHEEL_RUN: ${{ inputs.cpu-attention-wheel-run }}
+        run: |
+          if [[ ! "$WHEEL_RUN" =~ ^[0-9]+$ ]]; then
+            echo "::error::Supply the Actions run ID containing the prebuilt wheels."
+            exit 1
+          fi
+          mkdir -p attention-results
+          {
+            echo "Wheel run: $WHEEL_RUN"
+            case "$RUNNER_OS" in
+              Linux) lscpu; cat /etc/os-release ;;
+              macOS) sysctl machdep.cpu.brand_string hw.physicalcpu; sw_vers ;;
+              Windows) powershell.exe -NoProfile -Command 'Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors; Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version' ;;
+            esac
+          } | tee attention-results/runner-hardware.txt
       - uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.artifact }}
           path: candidate-wheels
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.cpu-attention-wheel-run }}
       - name: Benchmark production wheel
         shell: bash
         run: |
@@ -422,6 +453,7 @@ jobs:
           path: attention-results/
 
   build-python-wheels-rocm:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -629,6 +661,7 @@ jobs:
           pytest -v python/tests/test_fairseq.py python/tests/test_opennmt_py.py python/tests/test_opennmt_tf.py -p no:hydra
 
   check-python-style:
+    if: github.event_name != 'workflow_dispatch' || !inputs.cpu-attention-benchmark
     runs-on: ubuntu-latest
 
     steps:

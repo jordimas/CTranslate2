@@ -8,22 +8,22 @@ If I run the same build twice with the same inputs, how far apart do the timings
 
 ## Fixed setup
 
-Same committed script (`tools/release-gates/benchmark_aa.py`, pinned SHA), same wheel (record SHA-256), same audio (`librispeech-60s.f32`) and model revisions, same dependencies, same thread settings (2 threads by default; pass `--threads` for a deployment profile), same alternating pair order, and a fresh process per measurement with one warm-up and one timed run.
+Same committed release gate (`tools/release-gates/run_gate.py`, pinned SHA), same wheel (record SHA-256), same dataset and model revisions, same dependencies, same thread settings (2 threads), same alternating pair order, and a fresh process per measurement with one warm-up.
 
 ## What changes
 
 | Item | A/B | A/A (this plan) |
 |---|---|---|
-| Side 1 / side 2 | fusion ON / fusion OFF | the same configuration, labelled `A1` / `A2`. Run it once with both sides ON and once with both OFF. |
+| Side 1 / side 2 | baseline / candidate wheel | the same wheel on both sides (`--aa`), labelled `A1` / `A2`. |
 | Expected speedup | unknown | exactly 1.00x |
 | Expected transcripts | may differ | must be identical (WER 0) |
 
-Implementation: `--aa on|off` sets `CT2_CPU_FUSED_ATTENTION` to the same value for both sides and keeps the A1/A2 labels and the alternating order. Commit the script and use that SHA for every run.
+Implementation: `run_gate.py --aa` uses the candidate wheel as the baseline too and keeps the alternating order; `--pairs N` sets the number of pairs. Commit the script and use that SHA for every run.
 
 ## Protocol
 
 1. Pick one wheel and one machine. Record the wheel SHA-256, harness SHA, CPU model, OS, load average, and power/thermal state.
-2. Put exactly one CPython 3.12 wheel in `candidate-wheels/` and run `python tools/release-gates/benchmark_aa.py --aa on --runs 12`, then the same with `--aa off`. Use a different `--output-dir` for each.
+2. Put exactly one CPython 3.12 wheel in `candidate-wheels/` and run `python tools/release-gates/run_gate.py --aa --candidate-wheel-pattern "candidate-wheels/*.whl" --pairs 12`.
 3. Use many more pairs than the A/B run. Four pairs cannot estimate noise. Use at least 12 pairs per model and compute type (`--runs 12`), and 20 where the time allows. Keep the alternating order A1/A2, A2/A1, ...
 4. Cover the same matrix: medium and large-v3, `float32` and `int8_float32`, 60 s audio, beam 5, temperature 0.
 5. Repeat the whole A/A on three occasions: back to back, after a reboot, and at a different time of day. This separates within-run noise from between-session drift.

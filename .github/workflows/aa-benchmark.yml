@@ -15,7 +15,7 @@ on:
         description: ID of a CI run whose wheel artifacts are tested on both sides
         type: string
       runs:
-        description: A1/A2 pairs per model and compute type
+        description: Baseline/candidate measurement pairs per task
         type: string
 
 jobs:
@@ -90,13 +90,12 @@ jobs:
             echo "::error::runs must be a number"
             exit 1
           fi
-          python -u -X utf8 tools/release-gates/benchmark_aa.py \
-            --runs "$RUNS" --device "$DEVICE" --output-dir aa-results 2>&1 | tee aa-results.log
+          python -u -X utf8 tools/release-gates/run_gate.py --aa \
+            --candidate-wheel-pattern "candidate-wheels/*-cp312-cp312-*.whl" \
+            --limit 20 --bleu-limit 500 --pairs "$RUNS" --device "$DEVICE" 2>&1 | tee aa-results.log
 
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: aa-${{ matrix.os }}-${{ matrix.device }}
-          path: |
-            aa-results/
-            aa-results.log
+          path: aa-results.log

@@ -4,6 +4,13 @@
 #include <cstring>
 #include <random>
 #include <vector>
+#ifndef _OPENMP
+// Single-threaded stubs: only the per-row kernels are benchmarked, never parallel_for.
+namespace ctranslate2 { namespace cpu {
+  size_t get_num_threads() { return 1; }
+  BS::light_thread_pool& get_thread_pool() { static BS::light_thread_pool pool(1); return pool; }
+} }
+#endif
 using namespace ctranslate2; using namespace ctranslate2::cpu;
 using V = Vec<float, TARGET_ISA>;
 constexpr dim_t W = V::width;
@@ -85,13 +92,25 @@ static int verify() {
   return bad;
 }
 
+static const char* isa_name() {
+#if defined(__AVX512F__)
+  return "AVX512";
+#elif defined(__AVX2__)
+  return "AVX2";
+#elif defined(USE_NEON)
+  return "NEON";
+#else
+  return "GENERIC";
+#endif
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && !std::strcmp(argv[1], "verify")) return verify() ? 1 : 0;
   const dim_t sizes[] = {7, 64, 127, 512, 1000, 4096, 32000, 151936};
   const char* names[] = {"master", "fused_exact", "fused_naive", "llama"};
   Fn fns[] = {sm_master, sm_fused_exact, sm_fused_naive, sm_llama};
   std::mt19937 rng(1); std::normal_distribution<float> nd(0, 3);
-  std::printf("ISA width=%d\n%8s", (int)W, "size");
+  std::printf("ISA=%s width=%d\n%8s", isa_name(), (int)W, "size");
   for (auto n : names) std::printf(" %12s", n);
   std::printf("   (ns/row; maxabs diff vs master, bitexact?)\n");
   for (dim_t size : sizes) {

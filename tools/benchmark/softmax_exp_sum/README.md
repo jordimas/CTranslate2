@@ -80,3 +80,11 @@ is treated as noise; recheck on other machines.
 Rejected variants on the same machine (same benchmark): scalar-exp tail via
 `vectorized_map_reduce_all` is not bit-identical and reaches 0.57x (AVX512, 127 floats);
 llama.cpp style per-vector horizontal reduce into double is 0.70-0.86x everywhere.
+
+## CI
+
+`.github/workflows/softmax-benchmark.yml` runs `run.sh` on ubuntu-22.04/24.04 (x86), ubuntu-22.04-arm/24.04-arm
+and macos-15 (arm64, NEON) and macos-15-intel. Trigger it from the Actions tab (workflow_dispatch) or by a PR touching the
+kernels. The job fails on any bit-exactness mismatch; the benchmark table is in each job's summary and in the
+`softmax-<os>` artifact. Hosted runners are shared VMs, so timings are noisy and the CPU model varies between runs
+(the job prints it): compare trends across hardware, confirm small deltas locally.

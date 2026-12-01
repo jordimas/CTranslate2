@@ -1,0 +1,59 @@
+name: Softmax benchmark
+
+# Checks that the fused exp+sum softmax kernel is bit-identical to the 4-pass kernel and
+# benchmarks it on every kind of hosted runner (different CPUs/ISAs: x86 AVX2/AVX512, arm64 NEON).
+# Timings on shared runners are noisy: use them for the trend across hardware, not for small deltas.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - src/cpu/kernels.cc
+      - src/cpu/vec*.h
+      - tools/benchmark/softmax_exp_sum/**
+      - .github/workflows/softmax-benchmark.yml
+
+jobs:
+  softmax-benchmark:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-22.04-arm
+          - ubuntu-24.04-arm
+          - macos-15
+          - macos-15-intel
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Run bit-exactness check and benchmark
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p results
+          tools/benchmark/softmax_exp_sum/run.sh 2>&1 | tee "results/softmax-${{ matrix.os }}.txt"
+
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Softmax exp+sum fusion on ${{ matrix.os }}"
+            echo '```'
+            cat results/softmax-${{ matrix.os }}.txt 2>/dev/null || true
+            echo '```'
+            echo "Columns: master, fused_exact (the kernel), fused_naive, llama. ns/row (speedup vs master)."
+            echo "'h' rows stay in cache, 'c' rows cycle through 64 MB. Last 4 symbols: '=' means bit-identical to master."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: softmax-${{ matrix.os }}
+          path: results/

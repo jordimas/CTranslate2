@@ -1,0 +1,66 @@
+name: aa-t5gemma-sweep
+
+# A/A noise of the T5Gemma task against the number of prompts (and so of batches).
+# Pushing a change to .github/aa-t5gemma.json on aa-benchmark-plan starts a run.
+on:
+  push:
+    branches:
+      - aa-benchmark-plan
+    paths:
+      - .github/aa-t5gemma.json
+
+jobs:
+  sweep:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [hp-amd, ubuntu-22.04]
+        limit: [20, 40, 80, 160]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Read the run ID and pair count
+        id: config
+        shell: bash
+        run: |
+          python -I - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re
+          cfg = json.load(open(".github/aa-t5gemma.json"))
+          for key in ("pick_up_wheel_from_runid", "pairs"):
+              assert re.fullmatch(r"[0-9]+", cfg[key]), key
+              print(f"{key}={cfg[key]}")
+          PY
+
+      - name: Download candidate wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: python-wheels-Linux-auto64
+          path: candidate-wheels
+          run-id: ${{ steps.config.outputs.pick_up_wheel_from_runid }}
+          github-token: ${{ github.token }}
+
+      - name: Run T5Gemma A/A
+        shell: bash
+        env:
+          PAIRS: ${{ steps.config.outputs.pairs }}
+          LIMIT: ${{ matrix.limit }}
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          python -u -X utf8 tools/release-gates/run_gate.py --aa --task t5gemma_generation \
+            --candidate-wheel-pattern "candidate-wheels/*-cp312-cp312-*.whl" \
+            --limit "$LIMIT" --pairs "$PAIRS" --device cpu 2>&1 | tee sweep.log
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: t5gemma-${{ matrix.os }}-${{ matrix.limit }}
+          path: sweep.log

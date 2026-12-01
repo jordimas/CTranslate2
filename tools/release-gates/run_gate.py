@@ -62,10 +62,12 @@ def make_venv(path, ct2_spec):
     return py
 
 
-def convert_models(py, out_root):
+def convert_models(py, out_root, selected=None):
     """Convert each CT2 model once per venv; return {task: path}."""
     dirs = {}
     for task in tasks.CONVERTERS:
+        if selected is not None and task not in selected:
+            continue
         out_dir = os.path.join(out_root, task)
         os.makedirs(out_dir, exist_ok=True)
         print(f"[gate] converting {task} with {py}", flush=True)
@@ -191,6 +193,8 @@ def main():
     p.add_argument("--bleu-limit", type=int, default=500,
                    help="number of translation sentences (default: 500; overrides --limit)")
     p.add_argument("--device", default="cpu")
+    p.add_argument("--task", action="append", choices=list(RULES),
+                   help="run only this task (repeatable; default: all tasks)")
     p.add_argument("--aa", action="store_true",
                    help="A/A test: use the candidate wheel as the baseline too, so every "
                         "difference is noise")
@@ -217,13 +221,14 @@ def main():
         print("[gate] creating candidate venv")
         cand_py = make_venv(os.path.join(tmp, "candidate"), args.candidate_wheel)
 
+        selected = args.task or list(RULES)
         model_dirs = {
-            "baseline": convert_models(base_py, os.path.join(tmp, "baseline-models")),
-            "candidate": convert_models(cand_py, os.path.join(tmp, "candidate-models")),
+            "baseline": convert_models(base_py, os.path.join(tmp, "baseline-models"), selected),
+            "candidate": convert_models(cand_py, os.path.join(tmp, "candidate-models"), selected),
         }
 
         failed = False
-        for task in RULES:
+        for task in selected:
             task_limit = args.bleu_limit if task == "opus_bleu" else args.limit
             for compute_type in select_compute_types(base_py, cand_py, task, args.device, model_dirs):
                 print(f"[gate] {task}: compute_type={compute_type}", flush=True)

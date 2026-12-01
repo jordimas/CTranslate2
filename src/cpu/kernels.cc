@@ -60,18 +60,12 @@ namespace ctranslate2 {
       }
     }
 
-    // Computes y = func(x) and returns sum(y) in a single pass over the data.
-    //
-    // The result is bit-identical to vectorized_unary_transform(x, y, size, func) followed by
-    // reduce_sum(y, size): same lane-wise accumulation, same horizontal reduction, and the
-    // remaining elements are computed with the vector function (partial load/store) and then
-    // added to the sum as scalars.
+    // Fused vectorized_unary_transform + reduce_sum (same result, bit for bit).
     template <CpuIsa ISA, typename T, typename Function>
     static T vectorized_transform_and_sum(const T* x, T* y, dim_t size, const Function& func) {
       using VecType = Vec<T, ISA>;
 
-      if (VecType::width == 1 || size <= VecType::width) {
-        // Too small to benefit from fusing: keep the exact same sequence as the separate passes.
+      if (size == VecType::width) {  // reduce_sum sums a single vector sequentially.
         vectorized_unary_transform<ISA>(x, y, size, func);
         T accu = 0;
         for (dim_t i = 0; i < size; ++i)
@@ -82,8 +76,7 @@ namespace ctranslate2 {
       const dim_t remaining = size % VecType::width;
       size -= remaining;
 
-      // Compute and store the remaining elements first: reading them back right after the
-      // partial store would stall on store forwarding. They are still added last.
+      // Store the remaining elements first to not read them back right after a partial store.
       if (remaining != 0)
         VecType::store(func(VecType::load(x + size, remaining)), y + size, remaining);
 

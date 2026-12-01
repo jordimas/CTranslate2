@@ -60,6 +60,44 @@ namespace ctranslate2 {
       }
     }
 
+    // Computes y = func(x) and returns sum(y) in a single pass over the data.
+    //
+    // The result is bit-identical to vectorized_unary_transform(x, y, size, func) followed by
+    // reduce_sum(y, size): same lane-wise accumulation, same horizontal reduction, and the
+    // remaining elements are computed with the vector function (partial load/store) and then
+    // added to the sum as scalars.
+    template <CpuIsa ISA, typename T, typename Function>
+    static T vectorized_transform_and_sum(const T* x, T* y, dim_t size, const Function& func) {
+      using VecType = Vec<T, ISA>;
+
+      if (VecType::width == 1 || size <= VecType::width) {
+        // Too small to benefit from fusing: keep the exact same sequence as the separate passes.
+        vectorized_unary_transform<ISA>(x, y, size, func);
+        T accu = 0;
+        for (dim_t i = 0; i < size; ++i)
+          accu += y[i];
+        return accu;
+      }
+
+      const dim_t remaining = size % VecType::width;
+      size -= remaining;
+
+      auto vec_accu = VecType::load(static_cast<T>(0));
+      for (dim_t i = 0; i < size; i += VecType::width) {
+        const auto v = func(VecType::load(x + i));
+        VecType::store(v, y + i);
+        vec_accu = VecType::add(vec_accu, v);
+      }
+
+      auto accu = VecType::reduce_add(vec_accu);
+      if (remaining != 0) {
+        VecType::store(func(VecType::load(x + size, remaining)), y + size, remaining);
+        for (dim_t i = size; i < size + remaining; ++i)
+          accu += y[i];
+      }
+      return accu;
+    }
+
     template <CpuIsa ISA, typename T, typename Function>
     static void vectorized_binary_transform(const T* a,
                                             const T* b,
@@ -450,8 +488,7 @@ namespace ctranslate2 {
               Vec<float>::add);
             add<TARGET_ISA>(-x_max - std::log(exp_sum), x, y, size);
           } else {
-            vectorized_unary_transform<TARGET_ISA>(x, y, size, vec_exp_func);
-            const auto exp_sum = reduce_sum<TARGET_ISA>(y, size);
+            const auto exp_sum = vectorized_transform_and_sum<TARGET_ISA>(x, y, size, vec_exp_func);
             mul<TARGET_ISA>(static_cast<float>(1) / exp_sum, y, y, size);
           }
         }

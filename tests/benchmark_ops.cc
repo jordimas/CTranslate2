@@ -53,6 +53,18 @@ void benchmark_softmax(Device device) {
   BENCHMARK(softmax_op(x, y), 10000);
 }
 
+void benchmark_softmax_sizes(Device device) {
+  // Row sizes from a short attention row to a large decoder vocabulary, ~4M floats per call.
+  for (const dim_t depth : {64, 127, 512, 1000, 4096, 32000, 151936}) {
+    const dim_t rows = std::max<dim_t>(1, (4 << 20) / depth);
+    StorageView x({rows, depth}, rand_vector(rows * depth), device);
+    StorageView y(x.device());
+    const ops::SoftMax softmax_op{};
+    std::cerr << "softmax " << rows << "x" << depth << std::endl;
+    BENCHMARK(softmax_op(x, y), 100);
+  }
+}
+
 void benchmark_masked_softmax(Device device) {
   const dim_t batch_size = 32;
   const dim_t num_heads = 8;
@@ -209,6 +221,8 @@ int main(int argc, char* argv[]) {
     benchmark_layer_norm(device);
   else if (op == "softmax")
     benchmark_softmax(device);
+  else if (op == "softmax_sizes")
+    benchmark_softmax_sizes(device);
   else if (op == "masked_softmax")
     benchmark_masked_softmax(device);
   else if (op == "topk")

@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <random>
 #include <set>
 #include "test_utils.h"
 #include "ctranslate2/layers/attention.h"
@@ -940,6 +941,208 @@ TEST_P(OpDeviceFPTest, SoftMax) {
   expect_storage_eq(y.to_float32(), expected, error);
   ops::SoftMax()(x);
   expect_storage_eq(x.to_float32(), expected, error);
+}
+
+// Row sizes around the vector widths of every supported ISA (4, 8, 16 floats), plus sizes
+// large enough to exercise the main loop with and without a remainder.
+static const std::vector<dim_t>& softmax_test_depths() {
+  static const std::vector<dim_t> depths = [] {
+    std::vector<dim_t> v;
+    for (dim_t i = 1; i <= 70; ++i)
+      v.push_back(i);
+    for (dim_t d : {95, 96, 97, 127, 128, 129, 255, 256, 257, 511, 512, 513,
+                    1000, 1023, 1024, 1025, 4095, 4096, 4097, 32000, 32001})
+      v.push_back(d);
+    return v;
+  }();
+  return depths;
+}
+
+// The generic (non-SIMD) kernels use a less accurate exp approximation.
+static double softmax_tolerance_scale() {
+  const char* isa = std::getenv("CT2_FORCE_CPU_ISA");
+  return (isa && std::string(isa) == "GENERIC") ? 10.0 : 1.0;
+}
+
+static std::vector<float> softmax_test_input(dim_t rows, dim_t depth, float scale, unsigned seed) {
+  std::mt19937 gen(seed);
+  std::normal_distribution<float> dist(0.f, scale);
+  std::vector<float> x(rows * depth);
+  for (auto& v : x)
+    v = dist(gen);
+  return x;
+}
+
+// Double precision reference.
+static std::vector<double> reference_softmax(const float* x, dim_t size, bool log) {
+  double max = -std::numeric_limits<double>::infinity();
+  for (dim_t i = 0; i < size; ++i)
+    max = std::max(max, static_cast<double>(x[i]));
+  double sum = 0;
+  for (dim_t i = 0; i < size; ++i)
+    sum += std::exp(static_cast<double>(x[i]) - max);
+  std::vector<double> y(size);
+  for (dim_t i = 0; i < size; ++i)
+    y[i] = log ? (static_cast<double>(x[i]) - max - std::log(sum))
+               : std::exp(static_cast<double>(x[i]) - max) / sum;
+  return y;
+}
+
+// Covers every row-size class handled by the CPU softmax kernel (empty, shorter than one
+// vector, exactly one vector, multiple vectors with and without a remainder). Run with
+// CT2_FORCE_CPU_ISA=AVX|AVX2|AVX512|GENERIC to cover each kernel on a given machine.
+TEST(OpTest, SoftMaxCPUMatchesDoubleReference) {
+  for (const dim_t depth : softmax_test_depths()) {
+    for (const float scale : {0.5f, 3.f, 20.f}) {
+      const dim_t rows = 3;
+      const auto data = softmax_test_input(rows, depth, scale, 1234 + depth);
+      StorageView x({rows, depth}, data, Device::CPU);
+      StorageView y;
+      ops::SoftMax()(x, y);
+      ASSERT_EQ(y.shape(), x.shape());
+      const float* out = y.data<float>();
+      for (dim_t r = 0; r < rows; ++r) {
+        const auto expected = reference_softmax(data.data() + r * depth, depth, false);
+        double sum = 0;
+        for (dim_t i = 0; i < depth; ++i) {
+          const float got = out[r * depth + i];
+          ASSERT_GE(got, 0.f) << "depth=" << depth << " scale=" << scale << " i=" << i;
+          ASSERT_NEAR(got, expected[i], softmax_tolerance_scale() * (2e-6 + 2e-6 * expected[i]))
+            << "depth=" << depth << " scale=" << scale << " row=" << r << " i=" << i;
+          sum += got;
+        }
+        ASSERT_NEAR(sum, 1.0, softmax_tolerance_scale() * (1e-5 + 1e-7 * depth)) << "depth=" << depth << " scale=" << scale;
+      }
+    }
+  }
+}
+
+TEST(OpTest, LogSoftMaxCPUMatchesDoubleReference) {
+  for (const dim_t depth : softmax_test_depths()) {
+    const dim_t rows = 2;
+    const auto data = softmax_test_input(rows, depth, 3.f, 99 + depth);
+    StorageView x({rows, depth}, data, Device::CPU);
+    StorageView y;
+    ops::LogSoftMax()(x, y);
+    const float* out = y.data<float>();
+    for (dim_t r = 0; r < rows; ++r) {
+      const auto expected = reference_softmax(data.data() + r * depth, depth, true);
+      for (dim_t i = 0; i < depth; ++i)
+        ASSERT_NEAR(out[r * depth + i], expected[i],
+                    softmax_tolerance_scale() * (1e-5 + 1e-6 * std::abs(expected[i])))
+          << "depth=" << depth << " row=" << r << " i=" << i;
+    }
+  }
+}
+
+// In-place and out-of-place must produce the very same bits (x and y alias in the kernel).
+TEST(OpTest, SoftMaxCPUInPlaceEqualsOutOfPlace) {
+  for (const dim_t depth : softmax_test_depths()) {
+    const dim_t rows = 2;
+    const auto data = softmax_test_input(rows, depth, 4.f, 7 + depth);
+    StorageView x({rows, depth}, data, Device::CPU);
+    StorageView y;
+    ops::SoftMax()(x, y);
+    ops::SoftMax()(x);
+    assert_vector_eq(x.to_vector<float>(), y.to_vector<float>());
+  }
+}
+
+// Masked rows: out-of-range positions are exactly 0, and the valid prefix is the softmax of
+// the prefix only (bit-identical to an unmasked softmax of that prefix).
+TEST(OpTest, SoftMaxCPUMaskedMatchesPrefixSoftMax) {
+  const dim_t depth = 131;
+  const std::vector<int32_t> lens = {0, 1, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 64, 130, 131};
+  const dim_t rows = lens.size();
+  const auto data = softmax_test_input(rows, depth, 3.f, 42);
+  StorageView x({rows, depth}, data, Device::CPU);
+  StorageView lengths({rows}, lens, Device::CPU);
+  StorageView y;
+  ops::SoftMax()(x, lengths, y);
+  const float* out = y.data<float>();
+  for (dim_t r = 0; r < rows; ++r) {
+    const dim_t len = lens[r];
+    for (dim_t i = len; i < depth; ++i)
+      ASSERT_EQ(out[r * depth + i], 0.f) << "row=" << r << " i=" << i;
+    if (len == 0)
+      continue;
+    StorageView prefix({1, len},
+                       std::vector<float>(data.begin() + r * depth, data.begin() + r * depth + len),
+                       Device::CPU);
+    StorageView prefix_y;
+    ops::SoftMax()(prefix, prefix_y);
+    const float* expected = prefix_y.data<float>();
+    for (dim_t i = 0; i < len; ++i)
+      ASSERT_EQ(out[r * depth + i], expected[i]) << "row=" << r << " len=" << len << " i=" << i;
+  }
+}
+
+// Edge values: masked-out entries (-inf), identical entries, large magnitudes, a single peak.
+TEST(OpTest, SoftMaxCPUEdgeValues) {
+  const float inf = std::numeric_limits<float>::infinity();
+  for (const dim_t depth : {1, 3, 8, 9, 16, 17, 33, 100}) {
+    std::vector<float> data;
+    data.insert(data.end(), depth, 0.f);                      // uniform
+    data.insert(data.end(), depth, 1e4f);                     // uniform, huge magnitude
+    data.insert(data.end(), depth, -1e4f);                    // uniform, huge negative
+    std::vector<float> peak(depth, -50.f);
+    peak[depth / 2] = 50.f;
+    data.insert(data.end(), peak.begin(), peak.end());        // single dominant value
+    std::vector<float> masked(depth, -inf);
+    masked[0] = 0.f;
+    data.insert(data.end(), masked.begin(), masked.end());    // all but one are -inf
+    std::vector<float> half(depth, 0.f);
+    for (dim_t i = 0; i < depth; i += 2)
+      half[i] = -inf;
+    if (depth == 1)
+      half[0] = 0.f;
+    data.insert(data.end(), half.begin(), half.end());        // alternating -inf
+
+    const dim_t rows = 6;
+    StorageView x({rows, depth}, data, Device::CPU);
+    StorageView y;
+    ops::SoftMax()(x, y);
+    const float* out = y.data<float>();
+    for (dim_t r = 0; r < rows; ++r) {
+      double sum = 0;
+      for (dim_t i = 0; i < depth; ++i) {
+        const float v = out[r * depth + i];
+        ASSERT_TRUE(std::isfinite(v)) << "depth=" << depth << " row=" << r << " i=" << i;
+        ASSERT_GE(v, 0.f);
+        sum += v;
+      }
+      ASSERT_NEAR(sum, 1.0, 1e-5) << "depth=" << depth << " row=" << r;
+    }
+    for (dim_t i = 0; i < depth; ++i) {
+      ASSERT_NEAR(out[0 * depth + i], 1.f / depth, 1e-6);
+      ASSERT_NEAR(out[1 * depth + i], 1.f / depth, 1e-6);
+      ASSERT_NEAR(out[2 * depth + i], 1.f / depth, 1e-6);
+    }
+    ASSERT_NEAR(out[3 * depth + depth / 2], 1.f, 1e-6);
+    ASSERT_EQ(out[4 * depth], 1.f);
+    for (dim_t i = 1; i < depth; ++i)
+      ASSERT_EQ(out[4 * depth + i], 0.f);
+  }
+}
+
+// Rows are independent: the result for a row must not depend on the number of rows or on its
+// position in the batch (guards the parallel_for partitioning).
+TEST(OpTest, SoftMaxCPURowIndependence) {
+  const dim_t depth = 77;
+  const dim_t rows = 41;
+  const auto data = softmax_test_input(rows, depth, 3.f, 5);
+  StorageView x({rows, depth}, data, Device::CPU);
+  StorageView y;
+  ops::SoftMax()(x, y);
+  for (dim_t r = 0; r < rows; ++r) {
+    StorageView row({1, depth},
+                    std::vector<float>(data.begin() + r * depth, data.begin() + (r + 1) * depth),
+                    Device::CPU);
+    StorageView row_y;
+    ops::SoftMax()(row, row_y);
+    for (dim_t i = 0; i < depth; ++i)
+      ASSERT_EQ(y.data<float>()[r * depth + i], row_y.data<float>()[i]) << "row=" << r;
+  }
 }
 
 TEST_P(OpDeviceFPTest, LogSoftMax) {

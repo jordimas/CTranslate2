@@ -1,1 +1,1 @@
-{"pick_up_wheel_from_runid": "46122443775", "runs": "3", "limit": "100", "bleu_limit": "2000"}
+{"pick_up_wheel_from_runid": "46122443775", "runs": "10", "limit": "20", "bleu_limit": "500"}

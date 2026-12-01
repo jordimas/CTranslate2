@@ -82,6 +82,11 @@ namespace ctranslate2 {
       const dim_t remaining = size % VecType::width;
       size -= remaining;
 
+      // Compute and store the remaining elements first: reading them back right after the
+      // partial store would stall on store forwarding. They are still added last.
+      if (remaining != 0)
+        VecType::store(func(VecType::load(x + size, remaining)), y + size, remaining);
+
       auto vec_accu = VecType::load(static_cast<T>(0));
       for (dim_t i = 0; i < size; i += VecType::width) {
         const auto v = func(VecType::load(x + i));
@@ -90,11 +95,8 @@ namespace ctranslate2 {
       }
 
       auto accu = VecType::reduce_add(vec_accu);
-      if (remaining != 0) {
-        VecType::store(func(VecType::load(x + size, remaining)), y + size, remaining);
-        for (dim_t i = size; i < size + remaining; ++i)
-          accu += y[i];
-      }
+      for (dim_t i = size; i < size + remaining; ++i)
+        accu += y[i];
       return accu;
     }
 

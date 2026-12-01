@@ -30,19 +30,25 @@ static void sm_fused_exact(const float* x, float* y, dim_t size) {
   using VecType = V;
   const auto vec_x_max = V::load(x_max);
   auto vec_exp_func = [vec_x_max](vec_type<float, TARGET_ISA> v){ return V::exp(V::sub(v, vec_x_max)); };
-  const dim_t remaining = size % VecType::width;
-  const dim_t main = size - remaining;
-  if (remaining != 0)
-    VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
-  auto vec_sum = VecType::load(0.f);
-  for (dim_t j = 0; j < main; j += VecType::width) {
-    const auto e = vec_exp_func(VecType::load(x + j));
-    VecType::store(e, y + j);
-    vec_sum = VecType::add(vec_sum, e);
+  float exp_sum;
+  if (size <= VecType::width) {
+    vectorized_unary_transform<TARGET_ISA>(x, y, size, vec_exp_func);
+    exp_sum = reduce_sum<TARGET_ISA>(y, size);
+  } else {
+    const dim_t remaining = size % VecType::width;
+    const dim_t main = size - remaining;
+    if (remaining != 0)
+      VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
+    auto vec_sum = VecType::load(0.f);
+    for (dim_t j = 0; j < main; j += VecType::width) {
+      const auto e = vec_exp_func(VecType::load(x + j));
+      VecType::store(e, y + j);
+      vec_sum = VecType::add(vec_sum, e);
+    }
+    exp_sum = VecType::reduce_add(vec_sum);
+    for (dim_t j = main; j < size; ++j)
+      exp_sum += y[j];
   }
-  auto exp_sum = VecType::reduce_add(vec_sum);
-  for (dim_t j = main; j < size; ++j)
-    exp_sum += y[j];
   mul<TARGET_ISA>(static_cast<float>(1) / exp_sum, y, y, size);
 }
 // 2: pasted proposal naively via vectorized_map_reduce_all (scalar exp tail) + store
@@ -97,13 +103,7 @@ static int verify() {
         sm_master(in.data(), a.data(), size);
         sm_fused_exact(in.data(), b.data(), size);
         ++checked;
-        bool ok = true;
-        if (size == W && W > 1) {
-          for (dim_t i = 0; i < size; ++i)
-            ok &= std::abs(a[i] - b[i]) <= 1e-6f * std::abs(a[i]);
-        } else {
-          ok = std::memcmp(a.data(), b.data(), size * sizeof(float)) == 0;
-        }
+        const bool ok = std::memcmp(a.data(), b.data(), size * sizeof(float)) == 0;
         if (!ok && bad++ < 10) std::printf("MISMATCH size=%ld scale=%g\n", (long)size, scale);
       }
     }

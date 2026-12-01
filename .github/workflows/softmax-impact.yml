@@ -8,10 +8,11 @@ name: Softmax impact
 
 on:
   workflow_dispatch:
-  # TEMPORARY: lets the workflow run from this branch before it exists on the default branch.
-  push:
-    branches:
-      - softmax_fuse_exp_sum
+    inputs:
+      gate:
+        description: "Run release gate (1 or 0)"
+        required: false
+        default: "0"
   pull_request:
     branches:
       - master
@@ -58,7 +59,7 @@ jobs:
         shell: bash
         env:
           CT2_VERBOSE: "1"
-          RUN_GATE: ${{ matrix.gate }}
+          RUN_GATE: ${{ inputs.gate || 0 }}
           BASE_REF: ${{ github.event.pull_request.base.sha }}
           OUT: ${{ github.workspace }}/softmax-impact
         run: |

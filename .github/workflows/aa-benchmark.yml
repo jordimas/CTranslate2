@@ -92,6 +92,11 @@ jobs:
           LIMIT: ${{ steps.config.outputs.limit }}
           BLEU_LIMIT: ${{ steps.config.outputs.bleu_limit }}
           DEVICE: ${{ matrix.device }}
+          # The gate builds large venvs and models in a temp directory. Keep them on the runner's
+          # disk instead of a RAM-backed /tmp.
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           if [[ ! "$RUNS" =~ ^[0-9]+$ ]]; then
             echo "::error::runs must be a number"

@@ -190,6 +190,9 @@ def main():
     p.add_argument("--bleu-limit", type=int, default=500,
                    help="number of translation sentences (default: 500; overrides --limit)")
     p.add_argument("--device", default="cpu")
+    p.add_argument("--aa", action="store_true",
+                   help="A/A test: use the candidate wheel as the baseline too, so every "
+                        "difference is noise")
     args = p.parse_args()
     if args.bleu_limit < 1:
         p.error("--bleu-limit must be positive")
@@ -199,7 +202,7 @@ def main():
             p.error(f"Expected exactly one candidate wheel, found {len(wheels)}: {wheels}")
         args.candidate_wheel = str(pathlib.Path(wheels[0]).resolve())
 
-    baseline_spec = f"ctranslate2=={latest_version()}"
+    baseline_spec = args.candidate_wheel if args.aa else f"ctranslate2=={latest_version()}"
     print(f"[gate] baseline={baseline_spec} candidate={args.candidate_wheel}")
 
     with tempfile.TemporaryDirectory(prefix="release-gate-") as tmp:

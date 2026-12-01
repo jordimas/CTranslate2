@@ -2,6 +2,15 @@ name: release-gate
 
 on:
   workflow_call:
+    inputs:
+      run-id:
+        description: Run to download the candidate wheels from (default is the current run)
+        type: string
+        default: ""
+      aa:
+        description: A/A test, the baseline is the candidate wheel itself
+        type: boolean
+        default: false
 
 jobs:
   release-gate:
@@ -10,6 +19,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
+            device: cpu
+            artifact: python-wheels-Linux-auto64
+            wheel: "*-cp312-cp312-manylinux*x86_64.whl"
+          - os: hp-amd
             device: cpu
             artifact: python-wheels-Linux-auto64
             wheel: "*-cp312-cp312-manylinux*x86_64.whl"
@@ -52,6 +65,8 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: candidate-wheels
+          run-id: ${{ inputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Run release gate
         shell: bash
@@ -61,4 +76,4 @@ jobs:
         run: >-
           python tools/release-gates/run_gate.py
           --candidate-wheel-pattern "candidate-wheels/$CANDIDATE_WHEEL_PATTERN"
-          --limit 20 --bleu-limit 500 --device ${{ matrix.device }}
+          --limit 20 --bleu-limit 500 --device ${{ matrix.device }} ${{ inputs.aa && '--aa' || '' }}

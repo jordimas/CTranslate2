@@ -1,0 +1,20 @@
+name: release-gate-manual
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: ID of a CI run whose wheel artifacts are the candidate (see the run URL)
+        required: true
+        type: string
+      aa:
+        description: A/A test, the baseline is the candidate wheel itself (differences are noise)
+        type: boolean
+        default: false
+
+jobs:
+  release-gate:
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      run-id: ${{ inputs.run-id }}
+      aa: ${{ inputs.aa }}

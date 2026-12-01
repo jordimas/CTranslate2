@@ -73,7 +73,7 @@ Pick up the Version 2 production wheels from [GitHub Actions run 46470253571](ht
 | Apple M4 Pro, macOS arm64 | medium / large-v3, FP32 / INT8 | Pending |
 | AMD Ryzen AI Max+ PRO 395, Linux x86-64 | medium / large-v3, FP32 / INT8 | Pending |
 | Intel Core i9-9880H, macOS x86-64 | medium / large-v3, FP32 / INT8 | Pending |
-| AMD EPYC 7B13, Linux x86-64 | medium / large-v3, FP32 / INT8 | Production-wheel comparison pending |
+| AMD EPYC 7B13, Linux x86-64 | medium / large-v3, FP32 / INT8 | Complete: two-thread production-wheel comparison below |
 | CI runners: Linux x86-64 / arm64, macOS arm64 / Intel, Windows x86-64 | medium / large-v3, FP32 / INT8 | Pending |
 
 Local EPYC source-build evidence, separate from the shared production-wheel protocol: English 60-second audio, INT8, beam 5, eight physical cores pinned to CPUs 0-7, oneDNN 3.1.1, fusion enabled. Same experimental library with the thresholds disabled/enabled, one warm-up and three timed runs per configuration; mean and sample standard deviation. Every transcription segment and score and the encoder hashes matched. These results do not replace the machine matrix above.
@@ -146,3 +146,30 @@ All 12 completed pairs had WER 0.0000. The medium FP32 and large-v3 INT8 median 
 
 
 ## Version 2 results
+
+### AMD EPYC 7B13, Linux x86-64 production wheels (2026-12-01)
+
+Compared Version 1 and Version 2 with fusion enabled in both. Two threads, no manual CPU affinity or backend/ISA overrides, AVX2, oneDNN for FP32 and INT8 GEMMs, Python 3.12.13. Four alternating version pairs per configuration; each worker used the unchanged committed harness with one warm-up and one timed transcription. English LibriSpeech audio, 60 seconds, beam 5, temperature 0.
+
+Used shared Linux CI input artifact `15394862823` from run `46432398812`. Harness `78d5787a368e00f234aebb9e36827bf3d18974d6`. Audio SHA-256 `e1cacf6d2337dbd7cd163e59b3cba20887a60c2363e641c826ec34433eadfffb`. Model revisions: medium `08e178d48790749d25932bbc082711ddcfdfbc4f`, large-v3 `edaa852ec7e145841d8ffdb056a99866b5f0a478`. All recorded CI dependency versions matched in both clean environments. Python differs from the CI reference (3.12.16); both local environments use 3.12.13.
+
+- Version 1: production wheel from run `46420723975`, build `62a5991746ea78899691be3d2f0ef6614c32da8c`, SHA-256 `1679ed0d51d35bf183829070cf44ab5f0ca23d71e203877cac36be32e74b2874`.
+- Version 2: production wheel from run `46470253571`, build `85b9870ba7b75691ca6002ea9504673cfb0d13e7`, SHA-256 `3d8a8b2233b42b1206493c028ca3ab5149d07f8c87a023ea8fa4634b9bf2d373`.
+
+| Model | Compute | V1 median (s) | V2 median (s) | Speedup | Exact transcripts |
+|---|---|---:|---:|---:|---:|
+| medium | `int8_float32` | 32.86 | 32.87 | 1.000× | 4/4 |
+| medium | `float32` | 50.96 | 51.35 | 0.992× | 4/4 |
+| large-v3 | `int8_float32` | 97.40 | 95.97 | 1.015× | 4/4 |
+| large-v3 | `float32` | 149.17 | 143.64 | 1.038× | 4/4 |
+
+| Model | Compute | V1 mean ± SD (s) | V2 mean ± SD (s) | RTF (V1 / V2) |
+|---|---|---:|---:|---:|
+| medium | `int8_float32` | 32.86 ± 0.45 | 32.91 ± 0.48 | 0.548 / 0.548 |
+| medium | `float32` | 51.14 ± 0.63 | 51.35 ± 0.21 | 0.852 / 0.856 |
+| large-v3 | `int8_float32` | 97.40 ± 2.13 | 96.19 ± 1.07 | 1.623 / 1.603 |
+| large-v3 | `float32` | 149.25 ± 0.69 | 143.72 ± 0.95 | 2.487 / 2.395 |
+
+All 16 pairs had exact transcript agreement and WER 0.0000. This checks agreement between versions, not ground-truth accuracy. Large-v3 FP32 improved in all four pairs (2.4–4.6% lower latency), with a 5.53 s median gap exceeding the sample standard deviations (0.69 s and 0.95 s). Medium INT8 was unchanged. Medium FP32 was 0.8% slower and large-v3 INT8 was 1.5% faster by median; both gaps are within the observed timing spread, so those speed differences remain inconclusive. These results cover the two-thread reference profile on this machine; other platforms, a separate deployment-thread profile, and fusion ON/OFF checks remain separate coverage.
+
+Raw per-worker JSON (including exact commands and transcripts), stderr logs, version-pair results, summary statistics, and environment metadata are retained under `benchmark-results/cpu-attention-v2/`. The version-comparison wrapper is `run.py`; it invokes the pinned harness worker without modifying it. Full execution log: `benchmark.log`.

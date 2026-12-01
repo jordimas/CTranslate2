@@ -64,9 +64,14 @@ jobs:
           cfg = json.load(open(".github/aa-benchmark.json"))
           wheel_runid = os.environ["INPUT_WHEEL_RUNID"] or cfg["pick_up_wheel_from_runid"]
           runs = os.environ["INPUT_RUNS"] or cfg["runs"]
-          assert re.fullmatch(r"[0-9]+", wheel_runid) and re.fullmatch(r"[0-9]+", runs), (wheel_runid, runs)
+          limit = str(cfg.get("limit", "20"))
+          bleu_limit = str(cfg.get("bleu_limit", "500"))
+          for value in (wheel_runid, runs, limit, bleu_limit):
+              assert re.fullmatch(r"[0-9]+", value), value
           print(f"pick_up_wheel_from_runid={wheel_runid}")
           print(f"runs={runs}")
+          print(f"limit={limit}")
+          print(f"bleu_limit={bleu_limit}")
           PY
 
       - name: Download candidate wheel
@@ -81,6 +86,8 @@ jobs:
         shell: bash
         env:
           RUNS: ${{ steps.config.outputs.runs }}
+          LIMIT: ${{ steps.config.outputs.limit }}
+          BLEU_LIMIT: ${{ steps.config.outputs.bleu_limit }}
           DEVICE: ${{ matrix.device }}
         run: |
           if [[ ! "$RUNS" =~ ^[0-9]+$ ]]; then
@@ -89,7 +96,7 @@ jobs:
           fi
           python -u -X utf8 tools/release-gates/run_gate.py --aa \
             --candidate-wheel-pattern "candidate-wheels/*-cp312-cp312-*.whl" \
-            --limit 20 --bleu-limit 500 --pairs "$RUNS" --device "$DEVICE" 2>&1 | tee aa-results.log
+            --limit "$LIMIT" --bleu-limit "$BLEU_LIMIT" --pairs "$RUNS" --device "$DEVICE" 2>&1 | tee aa-results.log
 
       - uses: actions/upload-artifact@v6
         if: always()

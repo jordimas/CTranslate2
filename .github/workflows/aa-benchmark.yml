@@ -42,9 +42,6 @@ jobs:
           - os: ubuntu-22.04-arm
             device: cpu
             artifact: python-wheels-Linux-aarch64
-          - os: macos-15-intel
-            device: cpu
-            artifact: python-wheels-macOS-x86_64
           - os: windows-2022
             device: cpu
             artifact: python-wheels-Windows-auto64

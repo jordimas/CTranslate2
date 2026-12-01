@@ -211,3 +211,15 @@ V2 did not consistently improve on V1: by median it was 0.7% faster for medium I
 This covers the two-thread reference workload on this machine. Other thread counts, platforms, batched/concurrent traffic, and a fusion ON/OFF comparison remain separate tests.
 
 Committed artifacts under `benchmark-results/cpu-attention-master-v1-v2/`: `results.json` contains every round's timings, full transcripts, version order, and quality comparisons; `summary.json` contains all statistics; `environment.json` records wheel hashes, commits, dependency versions, platform, CPU, and thread settings; `run.py` invokes the unchanged pinned harness; `benchmark.log` records execution progress. Per-worker commands and stderr logs are also retained locally in that directory. The wrapper reuses the downloaded inputs and V1/V2 environments under `benchmark-results/cpu-attention-v2/`.
+### Apple M4 Pro, macOS arm64 production wheels (2026-12-01)
+
+Local: Apple M4 Pro, macOS arm64, Accelerate (FP32) and Ruy (INT8), Python 3.12.16, two threads, run on 2026-12-01 with no CPU pinning; load average about 4 at the start. Version 1 wheel: run `46420723975` (build commit `62a5991746ea78899691be3d2f0ef6614c32da8c`), SHA-256 `d21d94cc995edebbcab789ec3ed9750948369b1631fc12d7d66503e1fc8a4f5c`. Version 2 wheel: run `46470253571` (head `85b9870ba7b75691ca6002ea9504673cfb0d13e7`; the run's overall status is failure, but its macOS arm64 wheel artifact is available), SHA-256 `323c2db996c7c53e95fc6ecc12c83d607f0db5d7a95859eededb950af7553627`. Both are the `cp312-cp312-macosx_11_0_arm64` wheel, each in its own clean virtual environment with `faster-whisper` 1.0.2. Fusion enabled in both. Harness: the worker mode of `tools/benchmark_encoder_fuse.py` at `7509161e`, driven by a local script that alternates version order over four pairs (V1 first, V2 first, V1 first, V2 first); each measurement is a fresh process with one warm-up and one timed run. The audio was generated locally and its SHA-256 (`e1cacf6d2337dbd7cd163e59b3cba20887a60c2363e641c826ec34433eadfffb`) equals the earlier runs; model revisions as above. Deviation: no CI input artifact exists for macOS arm64, so the audio was not reused from one.
+
+| Whisper model | Compute | Version 1 median (s) | Version 2 median (s) | Speedup | V1 SD | V2 SD | Identical transcripts |
+|---|---|---:|---:|---:|---:|---:|---:|
+| medium | `int8_float32` | 25.71 | 25.69 | 1.001× | 0.05 | 0.38 | 4/4 |
+| medium | `float32` | 24.52 | 24.68 | 0.994× | 0.68 | 0.25 | 4/4 |
+| large-v3 | `int8_float32` | 48.38 | 47.99 | 1.008× | 0.07 | 0.15 | 4/4 |
+| large-v3 | `float32` | 68.38 | 67.40 | 1.015× | 0.66 | 1.43 | 4/4 |
+
+Version 2 is not measurably different from Version 1 on this machine: every speedup is within 1.5% and inside the run-to-run spread, and all 16 pairs give identical transcripts. Four pairs per configuration are few.

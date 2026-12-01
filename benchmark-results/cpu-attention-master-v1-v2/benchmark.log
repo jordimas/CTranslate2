@@ -1,0 +1,116 @@
+WARNING: The directory '/home/jupyter/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+WARNING: The directory '/home/jupyter/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+WARNING: The directory '/home/jupyter/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
+2026-12-01 09:43:08 START medium-int8_float32-pair1-master
+DONE medium-int8_float32-pair1-master [33.24485601699962]
+2026-12-01 09:44:17 START medium-int8_float32-pair1-v1
+DONE medium-int8_float32-pair1-v1 [32.413624578000054]
+2026-12-01 09:45:24 START medium-int8_float32-pair1-v2
+DONE medium-int8_float32-pair1-v2 [32.46845874700011]
+PAIR medium int8_float32 1 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 09:46:32 START medium-int8_float32-pair2-v2
+DONE medium-int8_float32-pair2-v2 [32.639062024999475]
+2026-12-01 09:47:40 START medium-int8_float32-pair2-v1
+DONE medium-int8_float32-pair2-v1 [32.81384030299978]
+2026-12-01 09:48:48 START medium-int8_float32-pair2-master
+DONE medium-int8_float32-pair2-master [33.61912520199985]
+PAIR medium int8_float32 2 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 09:49:58 START medium-int8_float32-pair3-master
+DONE medium-int8_float32-pair3-master [33.40456145100052]
+2026-12-01 09:51:08 START medium-int8_float32-pair3-v2
+DONE medium-int8_float32-pair3-v2 [32.5303001100001]
+2026-12-01 09:52:15 START medium-int8_float32-pair3-v1
+DONE medium-int8_float32-pair3-v1 [32.790056355999695]
+PAIR medium int8_float32 3 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 09:53:23 START medium-int8_float32-pair4-v1
+DONE medium-int8_float32-pair4-v1 [33.58707348400094]
+2026-12-01 09:54:33 START medium-int8_float32-pair4-v2
+DONE medium-int8_float32-pair4-v2 [33.402899537999474]
+2026-12-01 09:55:42 START medium-int8_float32-pair4-master
+DONE medium-int8_float32-pair4-master [33.894957409998824]
+PAIR medium int8_float32 4 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 09:56:53 START medium-float32-pair1-master
+DONE medium-float32-pair1-master [51.59852376800154]
+2026-12-01 09:58:40 START medium-float32-pair1-v1
+DONE medium-float32-pair1-v1 [50.96283039800073]
+2026-12-01 10:00:25 START medium-float32-pair1-v2
+DONE medium-float32-pair1-v2 [51.06077311700028]
+PAIR medium float32 1 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:02:09 START medium-float32-pair2-v2
+DONE medium-float32-pair2-v2 [51.21927804400002]
+2026-12-01 10:03:53 START medium-float32-pair2-v1
+DONE medium-float32-pair2-v1 [50.887003538999124]
+2026-12-01 10:05:38 START medium-float32-pair2-master
+DONE medium-float32-pair2-master [51.824964384999475]
+PAIR medium float32 2 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:07:24 START medium-float32-pair3-master
+DONE medium-float32-pair3-master [51.638885517000745]
+2026-12-01 10:09:10 START medium-float32-pair3-v2
+DONE medium-float32-pair3-v2 [51.12803343400083]
+2026-12-01 10:10:54 START medium-float32-pair3-v1
+DONE medium-float32-pair3-v1 [51.3353246709994]
+PAIR medium float32 3 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:12:39 START medium-float32-pair4-v1
+DONE medium-float32-pair4-v1 [51.48359643799995]
+2026-12-01 10:14:24 START medium-float32-pair4-v2
+DONE medium-float32-pair4-v2 [50.802528029000314]
+2026-12-01 10:16:08 START medium-float32-pair4-master
+DONE medium-float32-pair4-master [51.24032525199982]
+PAIR medium float32 4 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:17:53 START large-v3-int8_float32-pair1-master
+DONE large-v3-int8_float32-pair1-master [99.2494510409997]
+2026-12-01 10:21:15 START large-v3-int8_float32-pair1-v1
+DONE large-v3-int8_float32-pair1-v1 [95.22454628099877]
+2026-12-01 10:24:31 START large-v3-int8_float32-pair1-v2
+DONE large-v3-int8_float32-pair1-v2 [95.87805880900123]
+PAIR large-v3 int8_float32 1 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:27:48 START large-v3-int8_float32-pair2-v2
+DONE large-v3-int8_float32-pair2-v2 [96.29044890200021]
+2026-12-01 10:31:06 START large-v3-int8_float32-pair2-v1
+DONE large-v3-int8_float32-pair2-v1 [95.13523607999923]
+2026-12-01 10:34:23 START large-v3-int8_float32-pair2-master
+DONE large-v3-int8_float32-pair2-master [97.27613717799977]
+PAIR large-v3 int8_float32 2 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:37:42 START large-v3-int8_float32-pair3-master
+DONE large-v3-int8_float32-pair3-master [99.58628058300019]
+2026-12-01 10:41:04 START large-v3-int8_float32-pair3-v2
+DONE large-v3-int8_float32-pair3-v2 [96.43021000599947]
+2026-12-01 10:44:24 START large-v3-int8_float32-pair3-v1
+DONE large-v3-int8_float32-pair3-v1 [95.48007780400076]
+PAIR large-v3 int8_float32 3 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:47:42 START large-v3-int8_float32-pair4-v1
+DONE large-v3-int8_float32-pair4-v1 [94.68450013000074]
+2026-12-01 10:50:57 START large-v3-int8_float32-pair4-v2
+DONE large-v3-int8_float32-pair4-v2 [96.2467484989993]
+2026-12-01 10:54:14 START large-v3-int8_float32-pair4-master
+DONE large-v3-int8_float32-pair4-master [98.73643230000016]
+PAIR large-v3 int8_float32 4 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 10:57:36 START large-v3-float32-pair1-master
+DONE large-v3-float32-pair1-master [145.10830116100078]
+2026-12-01 11:02:30 START large-v3-float32-pair1-v1
+DONE large-v3-float32-pair1-v1 [142.5703499709998]
+2026-12-01 11:07:21 START large-v3-float32-pair1-v2
+DONE large-v3-float32-pair1-v2 [142.97809267500088]
+PAIR large-v3 float32 1 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 11:12:12 START large-v3-float32-pair2-v2
+DONE large-v3-float32-pair2-v2 [147.5606126849998]
+2026-12-01 11:17:09 START large-v3-float32-pair2-v1
+DONE large-v3-float32-pair2-v1 [147.30429716399885]
+2026-12-01 11:22:09 START large-v3-float32-pair2-master
+DONE large-v3-float32-pair2-master [149.9853073389986]
+PAIR large-v3 float32 2 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 11:27:12 START large-v3-float32-pair3-master
+DONE large-v3-float32-pair3-master [145.52583627399872]
+2026-12-01 11:32:11 START large-v3-float32-pair3-v2
+DONE large-v3-float32-pair3-v2 [144.90293788099916]
+2026-12-01 11:37:06 START large-v3-float32-pair3-v1
+DONE large-v3-float32-pair3-v1 [142.56177962100082]
+PAIR large-v3 float32 3 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+2026-12-01 11:41:56 START large-v3-float32-pair4-v1
+DONE large-v3-float32-pair4-v1 [146.50410284499958]
+2026-12-01 11:46:52 START large-v3-float32-pair4-v2
+DONE large-v3-float32-pair4-v2 [145.7117535289999]
+2026-12-01 11:51:48 START large-v3-float32-pair4-master
+DONE large-v3-float32-pair4-master [145.56994989699888]
+PAIR large-v3 float32 4 exact= True comparisons= {'v1': {'identical': True, 'wer': 0.0}, 'v2': {'identical': True, 'wer': 0.0}}
+COMPLETE

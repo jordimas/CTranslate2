@@ -586,6 +586,35 @@ TEST_P(OpDeviceTest, Transpose4DSwapMiddleDimensions) {
   expect_storage_eq(output, expected);
 }
 
+TEST_P(OpDeviceTest, Transpose4DSwapMiddleDimensionsLarge) {
+  // Large enough to be split across threads, including the single-batch case.
+  Device device = GetParam();
+  const std::vector<Shape> shapes{{1, 300, 7, 64}, {1, 1500, 20, 64}, {2, 600, 8, 64},
+                                 {1, 5, 33, 3}, {3, 129, 5, 16}, {2, 1, 9, 8}};
+  for (const auto& input_shape : shapes) {
+    const dim_t size = input_shape[0] * input_shape[1] * input_shape[2] * input_shape[3];
+    std::vector<float> input_values(size);
+    std::iota(input_values.begin(), input_values.end(), 0.f);
+    std::vector<float> expected_values(size);
+    for (dim_t i0 = 0; i0 < input_shape[0]; ++i0)
+      for (dim_t i1 = 0; i1 < input_shape[1]; ++i1)
+        for (dim_t i2 = 0; i2 < input_shape[2]; ++i2)
+          for (dim_t i3 = 0; i3 < input_shape[3]; ++i3) {
+            const dim_t input_index = ((i0 * input_shape[1] + i1) * input_shape[2] + i2)
+                                      * input_shape[3] + i3;
+            const dim_t output_index = ((i0 * input_shape[2] + i2) * input_shape[1] + i1)
+                                       * input_shape[3] + i3;
+            expected_values[output_index] = input_values[input_index];
+          }
+    StorageView input(input_shape, input_values, device);
+    StorageView expected({input_shape[0], input_shape[2], input_shape[1], input_shape[3]},
+                         expected_values, device);
+    StorageView output(device);
+    ops::Transpose({0, 2, 1, 3})(input, output);
+    expect_storage_eq(output, expected);
+  }
+}
+
 static const StorageView gemm_a({4, 5}, std::vector<float>{
     1.229355, 0.613804, 0.400132, -1.239135, -1.782431,
     0.952620, -0.849226, 1.196964, -0.167603, 0.188656,

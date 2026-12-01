@@ -17,10 +17,18 @@ void benchmark_gather(Device device) {
 }
 
 void benchmark_transpose(Device device) {
-  StorageView x({64, 48, 8, 64}, DataType::FLOAT32, device);
-  StorageView y(device);
   const ops::Transpose transpose_op({0, 2, 1, 3});
+  StorageView y(device);
+
+  StorageView x({64, 48, 8, 64}, rand_vector(64 * 48 * 8 * 64), device);
   BENCHMARK(transpose_op(x, y), 1000);
+
+  // Single-stream shapes (batch = 1): the batch dimension alone cannot be split across threads.
+  StorageView x_whisper({1, 1500, 20, 64}, rand_vector(1500 * 20 * 64), device);
+  BENCHMARK(transpose_op(x_whisper, y), 1000);
+
+  StorageView x_llm({1, 4096, 32, 128}, rand_vector(4096 * 32 * 128), device);
+  BENCHMARK(transpose_op(x_llm, y), 100);
 }
 
 void benchmark_split(Device device) {

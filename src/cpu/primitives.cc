@@ -500,13 +500,29 @@ namespace ctranslate2 {
       const dim_t r2 = dims[1];
       const dim_t depth = dims[3];
 
-      cpu::parallel_for(0, dims[0], 1, [&](dim_t begin, dim_t end) {
-        for (dim_t i = begin; i < end; ++i) {
-          const dim_t offset = i * r1 * r2;
-          for (dim_t j = 0; j < r1 * r2; ++j) {
-            const dim_t a_offset = depth * (offset + j);
-            const dim_t b_offset = depth * (offset + j / r1 + (j % r1) * r2);
-            copy(a + a_offset, b + b_offset, depth);
+      // Parallelize over all (batch, time, head) slices rather than the batch alone, so that
+      // single-stream inputs (batch = 1) are also split across threads. Each thread gets at least
+      // 4 * GRAIN_SIZE elements: forking a large thread team costs more than copying less.
+      const dim_t slice_size = r1 * r2;
+      const dim_t total = dims[0] * slice_size;
+      const dim_t grain_size = std::max(4 * cpu::GRAIN_SIZE / std::max(depth, dim_t(1)), dim_t(1));
+
+      cpu::parallel_for(0, total, grain_size, [&](dim_t begin, dim_t end) {
+        // Decompose the start index once, then advance the counters incrementally
+        // to avoid an integer division per slice.
+        dim_t i = begin / slice_size;
+        dim_t j = begin % slice_size;
+        dim_t t = j / r1;  // Input time step.
+        dim_t h = j % r1;  // Input head.
+        for (dim_t s = begin; s < end; ++s) {
+          const dim_t b_slice = i * slice_size + t + h * r2;
+          copy(a + depth * s, b + depth * b_slice, depth);
+          if (++h == r1) {
+            h = 0;
+            if (++t == r2) {
+              t = 0;
+              ++i;
+            }
           }
         }
       });

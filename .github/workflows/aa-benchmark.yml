@@ -1,0 +1,73 @@
+name: aa-benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: ID of a CI run whose wheel artifacts are tested on both sides
+        required: true
+        type: string
+      aa:
+        description: Value of CT2_CPU_FUSED_ATTENTION for both sides
+        type: choice
+        options: ["on", "off"]
+        default: "on"
+      runs:
+        description: A1/A2 pairs per model and compute type
+        type: string
+        default: "12"
+
+jobs:
+  aa-benchmark:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            artifact: python-wheels-Linux-auto64
+          - os: hp-amd
+            artifact: python-wheels-Linux-auto64
+          - os: ubuntu-22.04-arm
+            artifact: python-wheels-Linux-aarch64
+          - os: windows-2022
+            artifact: python-wheels-Windows-auto64
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Download candidate wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: candidate-wheels
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+
+      - name: Run A/A benchmark
+        shell: bash
+        env:
+          AA: ${{ inputs.aa }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          if [[ ! "$RUNS" =~ ^[0-9]+$ ]]; then
+            echo "::error::runs must be a number"
+            exit 1
+          fi
+          python -u -X utf8 tools/release-gates/benchmark_aa.py \
+            --aa "$AA" --runs "$RUNS" --output-dir aa-results 2>&1 | tee aa-results.log
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: aa-${{ matrix.os }}-${{ inputs.aa }}
+          path: |
+            aa-results/
+            aa-results.log

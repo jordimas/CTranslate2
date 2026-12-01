@@ -1,10 +1,11 @@
 # CPU softmax: fuse exp and sum (4 passes -> 3)
 
 `cpu::softmax` (non-log) used to run `max`, `exp -> y`, `sum(y)`, `y *= 1/sum`. The `exp` and `sum`
-passes are now one loop (`vectorized_transform_and_sum` in `src/cpu/kernels.cc`). The result is
-**bit-identical**: same lane-wise accumulators, same horizontal reduction, and the remainder is
-computed with the vector exp (partial load/store) then added as scalars, exactly as before.
-Rows of at most one vector (and the width-1 generic kernel) keep the old two-step sequence.
+passes are now one loop, inline in `src/cpu/kernels.cc`. Same lane-wise accumulation and horizontal
+reduction as before, and the remainder is computed first (partial load/store, vector exp) and added
+last as scalars, so the output is **bit-identical** to the 4-pass kernel except for rows of exactly
+one vector (8 floats AVX2, 16 AVX512), where the 4-pass kernel summed the lanes sequentially and the
+normalization sum can differ by ~1 ulp.
 
 Measured gain (1 thread, Ryzen AI MAX+ 395): ~5-8% for rows >= 4k floats (decoder vocab), neutral
 for short rows. Variants rejected: reusing `vectorized_map_reduce_all` (scalar-exp tail: not
@@ -26,8 +27,9 @@ Prereq: build `ctranslate2_test` and `benchmark_ops` for the branch (e.g. `build
      prefix equals an unmasked softmax of the prefix, bit-for-bit.
    - `SoftMaxCPUEdgeValues`: uniform, +-1e4, single peak, -inf entries, alternating -inf.
    - `SoftMaxCPURowIndependence`: batched result equals row-by-row (parallel_for partitioning).
-2. **Bit-exactness vs the 4-pass kernel**: `tools/benchmark/softmax_exp_sum/run.sh` builds per-ISA
-   binaries, runs `verify` (sizes 1..300 and large, 4 scales, -inf rows, memcmp == 0) then the
+2. **Exactness vs the 4-pass kernel**: `tools/benchmark/softmax_exp_sum/run.sh` builds per-ISA
+   binaries, runs `verify` (sizes 1..300 and large, 4 scales, -inf rows, memcmp == 0; rows of exactly
+   one vector: <= 1e-6 relative) then the
    benchmark. Must print `0 mismatches` for every ISA. Also run it with a different compiler
    (`CXX=clang++`) if available.
 3. **Regression**: whole suite `ctranslate2_test tests/data` (attention, translator, layers use
@@ -102,6 +104,24 @@ rows >= 4096, largest on server x86, smallest on NEON), neutral for short rows. 
 (old 8th-gen Core) is a tie within noise. Rejected variants again: the llama.cpp style is slower on
 every runner (0.77-0.87x on x86, 0.88-0.99x on NEON); the scalar-exp-tail variant is not
 bit-identical and drops to 0.56-0.69x for short rows with AVX512.
+
+### `benchmark_ops` (inline version, Ryzen AI MAX+ 395, 1 thread pinned, median of 5 alternating runs)
+
+`OMP_NUM_THREADS=1 taskset -c N benchmark_ops softmax|masked_softmax|softmax_sizes cpu`, master vs branch
+built from the same benchmark source. `softmax` (100x512) is too small to show a difference.
+
+| case | master ms | branch | speedup |
+|---|---|---|---|
+| softmax 100x512 | 0.0215 | 0.0214 | 1.00x |
+| masked_softmax | 0.2639 | 0.2442 | 1.08x |
+| 33026x127 | 2.312 | 2.223 | 1.04x |
+| 8192x512 | 1.812 | 1.785 | 1.02x |
+| 1024x4096 | 2.091 | 1.962 | 1.07x |
+| 131x32000 | 1.950 | 1.793 | 1.09x |
+| 27x151936 | 1.916 | 1.769 | 1.08x |
+
+End to end (gate harness, whisper medium and large-v3, 2 threads, 5 clips, master vs branch wheels):
+identical transcripts/WER and throughput within +-0.6% (softmax is a small share of whisper).
 
 ## CI
 

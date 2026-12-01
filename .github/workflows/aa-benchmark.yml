@@ -11,7 +11,7 @@ on:
       - .github/aa-benchmark.json
   workflow_dispatch:
     inputs:
-      run-id:
+      pick_up_wheel_from_runid:
         description: ID of a CI run whose wheel artifacts are tested on both sides
         type: string
       runs:
@@ -54,20 +54,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Resolve run ID and pair count
+      - name: Resolve wheel run ID and pair count
         id: config
         shell: bash
         env:
-          INPUT_RUN_ID: ${{ inputs.run-id }}
+          INPUT_WHEEL_RUNID: ${{ inputs.pick_up_wheel_from_runid }}
           INPUT_RUNS: ${{ inputs.runs }}
         run: |
           python -I - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os, re
           cfg = json.load(open(".github/aa-benchmark.json"))
-          run_id = os.environ["INPUT_RUN_ID"] or cfg["run-id"]
+          wheel_runid = os.environ["INPUT_WHEEL_RUNID"] or cfg["pick_up_wheel_from_runid"]
           runs = os.environ["INPUT_RUNS"] or cfg["runs"]
-          assert re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", runs), (run_id, runs)
-          print(f"run-id={run_id}")
+          assert re.fullmatch(r"[0-9]+", wheel_runid) and re.fullmatch(r"[0-9]+", runs), (wheel_runid, runs)
+          print(f"pick_up_wheel_from_runid={wheel_runid}")
           print(f"runs={runs}")
           PY
 
@@ -76,7 +76,7 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: candidate-wheels
-          run-id: ${{ steps.config.outputs.run-id }}
+          run-id: ${{ steps.config.outputs.pick_up_wheel_from_runid }}
           github-token: ${{ github.token }}
 
       - name: Run A/A benchmark

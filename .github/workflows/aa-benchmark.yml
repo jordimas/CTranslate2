@@ -35,9 +35,10 @@ jobs:
           - os: hp-amd
             device: cpu
             artifact: python-wheels-Linux-auto64
+          # The ROCm wheel exposes the AMD GPU through the "cuda" device name.
           - os: hp-amd
             device: cuda
-            artifact: python-wheels-Linux-auto64
+            artifact: rocm-python-wheels-Linux
           - os: ubuntu-22.04-arm
             device: cpu
             artifact: python-wheels-Linux-aarch64

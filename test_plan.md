@@ -143,3 +143,6 @@ AMD EPYC 7B13, two threads, no CPU pinning, AVX2, and oneDNN for both FP32 and I
 | large-v3 | `int8_float32` | 93.69 ± 1.98 | 93.95 ± 0.56 | 1.562 / 1.566 |
 
 All 12 completed pairs had WER 0.0000. The medium FP32 and large-v3 INT8 median differences are within the observed timing spread. The run stopped after large-v3 INT8. Large-v3 FP32 is untested in this repeat. Results come from the retained benchmark log because the harness writes the final JSON only when the full matrix finishes.
+
+
+## Version 2 results

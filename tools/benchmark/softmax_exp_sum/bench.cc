@@ -30,21 +30,22 @@ static void sm_fused_exact(const float* x, float* y, dim_t size) {
   using VecType = V;
   const auto vec_x_max = V::load(x_max);
   auto vec_exp_func = [vec_x_max](vec_type<float, TARGET_ISA> v){ return V::exp(V::sub(v, vec_x_max)); };
+  const dim_t remaining = size % VecType::width;
+  const dim_t main = size - remaining;
+  if (remaining != 0)
+    VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
+  auto vec_sum = VecType::load(0.f);
+  for (dim_t j = 0; j < main; j += VecType::width) {
+    const auto e = vec_exp_func(VecType::load(x + j));
+    VecType::store(e, y + j);
+    vec_sum = VecType::add(vec_sum, e);
+  }
   float exp_sum;
-  if (size <= VecType::width) {
-    vectorized_unary_transform<TARGET_ISA>(x, y, size, vec_exp_func);
-    exp_sum = reduce_sum<TARGET_ISA>(y, size);
+  if (size == VecType::width) {
+    exp_sum = 0.f;
+    for (dim_t j = 0; j < size; ++j)
+      exp_sum += y[j];
   } else {
-    const dim_t remaining = size % VecType::width;
-    const dim_t main = size - remaining;
-    if (remaining != 0)
-      VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
-    auto vec_sum = VecType::load(0.f);
-    for (dim_t j = 0; j < main; j += VecType::width) {
-      const auto e = vec_exp_func(VecType::load(x + j));
-      VecType::store(e, y + j);
-      vec_sum = VecType::add(vec_sum, e);
-    }
     exp_sum = VecType::reduce_add(vec_sum);
     for (dim_t j = main; j < size; ++j)
       exp_sum += y[j];

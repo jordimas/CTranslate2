@@ -24,12 +24,22 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
+            device: cpu
             artifact: python-wheels-Linux-auto64
           - os: hp-amd
+            device: cpu
+            artifact: python-wheels-Linux-auto64
+          - os: hp-amd
+            device: cuda
             artifact: python-wheels-Linux-auto64
           - os: ubuntu-22.04-arm
+            device: cpu
             artifact: python-wheels-Linux-aarch64
+          - os: macos-15-intel
+            device: cpu
+            artifact: python-wheels-macOS-x86_64
           - os: windows-2022
+            device: cpu
             artifact: python-wheels-Windows-auto64
     steps:
       - uses: actions/checkout@v5
@@ -50,18 +60,19 @@ jobs:
         shell: bash
         env:
           RUNS: ${{ inputs.runs }}
+          DEVICE: ${{ matrix.device }}
         run: |
           if [[ ! "$RUNS" =~ ^[0-9]+$ ]]; then
             echo "::error::runs must be a number"
             exit 1
           fi
           python -u -X utf8 tools/release-gates/benchmark_aa.py \
-            --runs "$RUNS" --output-dir aa-results 2>&1 | tee aa-results.log
+            --runs "$RUNS" --device "$DEVICE" --output-dir aa-results 2>&1 | tee aa-results.log
 
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: aa-${{ matrix.os }}
+          name: aa-${{ matrix.os }}-${{ matrix.device }}
           path: |
             aa-results/
             aa-results.log

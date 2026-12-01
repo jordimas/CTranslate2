@@ -25,7 +25,7 @@ from pathlib import Path
 SAMPLE_RATE = 16000
 AUDIO_SECONDS = 60
 MODELS = ("medium", "large-v3")
-COMPUTE_TYPES = ("float32", "int8_float32")
+COMPUTE_TYPES = {"cpu": ("float32", "int8_float32"), "cuda": ("float16", "int8_float16")}
 THREAD_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 
 
@@ -34,7 +34,7 @@ def worker(args):
     from faster_whisper import WhisperModel
 
     audio = np.fromfile(args.audio, dtype=np.float32)[:AUDIO_SECONDS * SAMPLE_RATE]
-    model = WhisperModel(args.model_path, device="cpu", compute_type=args.compute_type,
+    model = WhisperModel(args.model_path, device=args.device, compute_type=args.compute_type,
                          cpu_threads=args.threads)
 
     def transcribe():
@@ -50,7 +50,8 @@ def worker(args):
 def run_worker(args, model_path, compute_type, env):
     command = [sys.executable, os.path.abspath(__file__), "--worker",
                "--model-path", str(model_path), "--compute-type", compute_type,
-               "--audio", str(args.audio), "--threads", str(args.threads)]
+               "--audio", str(args.audio), "--threads", str(args.threads),
+               "--device", args.device]
     result = subprocess.run(command, env=env, stdout=subprocess.PIPE, text=True, check=True)
     return json.loads(result.stdout.strip().splitlines()[-1])
 
@@ -100,6 +101,7 @@ def main():
                         help="Value of CT2_CPU_FUSED_ATTENTION for both sides (leave unset to keep the default).")
     parser.add_argument("--runs", type=int, default=12, help="A1/A2 pairs per configuration.")
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--wheel-pattern", default="candidate-wheels/*-cp312-cp312-*.whl",
                         help="Wheel to install, or an empty string to use the installed ctranslate2.")
     parser.add_argument("--output-dir", type=Path, default=Path("aa-results"))
@@ -163,7 +165,7 @@ def main():
         "wheel": wheel.name if wheel else None,
         "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest() if wheel else None,
         "model_revisions": revisions, "audio_sha256": hashlib.sha256(audio_bytes).hexdigest(),
-        "aa": args.aa, "threads": args.threads, "runs": args.runs,
+        "aa": args.aa, "device": args.device, "threads": args.threads, "runs": args.runs,
         "packages": subprocess.check_output([sys.executable, "-m", "pip", "freeze"], text=True).splitlines(),
     }
     (args.output_dir / "environment.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
@@ -172,7 +174,7 @@ def main():
     print(f"{'model':<10} {'compute':<13} {'median A1/A2':>12} {'95% CI':>17} {'CV A1':>7} {'CV A2':>7} "
           f"{'A1 first':>9} {'A2 first':>9} {'text':>7}")
     for model in MODELS:
-        for compute_type in COMPUTE_TYPES:
+        for compute_type in COMPUTE_TYPES[args.device]:
             pairs, order, texts = [], [], []
             for i in range(args.runs):
                 first = "A1" if i % 2 == 0 else "A2"

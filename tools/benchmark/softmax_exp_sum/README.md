@@ -42,3 +42,41 @@ Prereq: build `ctranslate2_test` and `benchmark_ops` for the branch (e.g. `build
 6. **Machines**: record CPU model and ISA in the results. Cover at least one AVX2-only CPU (Intel
    or AMD), one AVX512 CPU (note AMD Zen4/5 vs Intel behave differently), and arm64 (NEON) if
    available, where only tests 1 and 3 and 4 apply (run.sh is x86-only).
+
+## Results
+
+### AMD Ryzen AI MAX+ PRO 395 (Zen 5, AVX2 + AVX512), Linux 7.0, g++ -O3, 2026-12-01
+
+Tests 1 and 3: all pass.
+- `CT2_FORCE_CPU_ISA` = unset, AVX, AVX2, AVX512, GENERIC: `--gtest_filter='*SoftMax*'` -> 10/10 passed.
+- Full `*Op*:*Layer*:*Translator*`: 244 passed, 1 skipped (`Conv1DGroupNoBiasQuantized`, pre-existing).
+
+Test 2 (bit-exactness, `run.sh`): AVX2 and AVX512 both `3720 rows checked, 0 mismatches`.
+
+Test 4 (standalone micro-benchmark, 1 thread pinned, best of 7, ns/row, speedup vs master).
+`h` = working set stays in cache, `c` = 64 MB cycling. Not yet measured with `benchmark_ops`
+(master vs branch builds) or with multiple threads.
+
+| rows | AVX2 master | AVX2 fused | speedup | AVX512 master | AVX512 fused | speedup |
+|---|---|---|---|---|---|---|
+| 7h | 36 | 36 | 1.01x | 14 | 14 | 0.98x |
+| 64h | 28 | 28 | 1.02x | 19 | 19 | 1.03x |
+| 127h | 68 | 71 | 0.95x | 43 | 44 | 0.98x |
+| 512h | 208 | 206 | 1.01x | 119 | 120 | 0.99x |
+| 512c | 226 | 226 | 1.00x | 158 | 150 | 1.05x |
+| 1000h | 393 | 386 | 1.02x | 251 | 241 | 1.04x |
+| 1000c | 502 | 435 | 1.15x | 355 | 393 | 0.90x |
+| 4096h | 1634 | 1534 | 1.07x | 927 | 882 | 1.05x |
+| 4096c | 2005 | 1953 | 1.03x | 1423 | 1307 | 1.09x |
+| 32000h | 12608 | 11874 | 1.06x | 7146 | 6694 | 1.07x |
+| 32000c | 15503 | 14532 | 1.07x | 11488 | 10549 | 1.09x |
+| 151936h | 62114 | 58364 | 1.06x | 35070 | 33307 | 1.05x |
+| 151936c | 73639 | 70110 | 1.05x | 51404 | 47463 | 1.08x |
+
+Conclusion on this machine: +5-9% for rows >= 4096, within noise (+-5%) for shorter rows.
+The 1000c AVX512 point (0.90x) was not reproducible against the earlier run (1.00x/0.99x) and
+is treated as noise; recheck on other machines.
+
+Rejected variants on the same machine (same benchmark): scalar-exp tail via
+`vectorized_map_reduce_all` is not bit-identical and reaches 0.57x (AVX512, 127 floats);
+llama.cpp style per-vector horizontal reduce into double is 0.70-0.86x everywhere.

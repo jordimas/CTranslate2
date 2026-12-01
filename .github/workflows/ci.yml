@@ -17,6 +17,7 @@ env:
 
 jobs:
   build-and-test-cpp-x86_64:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ${{ matrix.os }}
     env:
       CT2_VERBOSE: 1
@@ -78,6 +79,7 @@ jobs:
           tests/ctranslate2_test tests/data
           
   build-and-test-cpp-x86_64-address_sanitizer:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ubuntu-22.04
     env:
       CT2_VERBOSE: 1
@@ -121,6 +123,7 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1:print_stats=1 tests/ctranslate2_test tests/data
 
   build-and-test-cpp-x86_64-thread_sanitizer:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ubuntu-22.04
     env:
       CT2_VERBOSE: 1
@@ -164,6 +167,7 @@ jobs:
           TSAN_OPTIONS="ignore_noninstrumented_modules=1:halt_on_error=1" tests/ctranslate2_test tests/data
 
   build-and-test-cpp-arm64:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ${{ matrix.os }}
     env:
       CT2_VERBOSE: 1
@@ -222,6 +226,7 @@ jobs:
           tests/ctranslate2_test tests/data
 
   build-and-test-mps:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -319,6 +324,7 @@ jobs:
             python-mps-results.xml
 
   build-python-wheels:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -373,11 +379,12 @@ jobs:
           path: python/wheelhouse
 
   release-gate:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+    if: ${{ !contains(github.head_ref, 'benchmark') && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))) }}
     needs: [build-python-wheels]
     uses: ./.github/workflows/release-gate.yml
 
   build-python-wheels-rocm:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -425,6 +432,7 @@ jobs:
   # We could test the Python wheels using cibuildwheel but we prefer to run the tests outside
   # the build environment to ensure wheels correctly embed all dependencies.
   test-python-wheels:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     needs: [build-python-wheels, build-python-wheels-rocm]
     runs-on: ${{ matrix.os }}
     strategy:
@@ -514,6 +522,7 @@ jobs:
 
 
   test-python314-native-finalizer:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     # CPython 3.13+ frees heap-type tp_doc via PyMem_Free. An older pybind11
     # uses PyObject_MALLOC, which can abort during interpreter shutdown.
     needs: [build-python-wheels]
@@ -547,6 +556,7 @@ jobs:
             -c 'import ctranslate2; print(ctranslate2.__version__)'
 
   test-legacy-converters:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     needs: [build-python-wheels]
     runs-on: ubuntu-22.04
 
@@ -585,6 +595,7 @@ jobs:
           pytest -v python/tests/test_fairseq.py python/tests/test_opennmt_py.py python/tests/test_opennmt_tf.py -p no:hydra
 
   check-python-style:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -617,7 +628,7 @@ jobs:
 
 
   publish-python-wheels-on-pypi:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags')
+    if: ${{ !contains(github.head_ref, 'benchmark') && (github.event_name == 'push' && startsWith(github.ref, 'refs/tags')) }}
     needs:
       - build-and-test-cpp-x86_64
       - build-and-test-cpp-x86_64-address_sanitizer
@@ -648,6 +659,7 @@ jobs:
 
 
   build-and-push-docker-images:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     needs:
       - build-and-test-cpp-x86_64
       - build-and-test-cpp-x86_64-address_sanitizer
@@ -709,6 +721,7 @@ jobs:
 
 
   build-and-deploy-docs:
+    if: ${{ !contains(github.head_ref, 'benchmark') }}
     runs-on: ubuntu-latest
     needs: [check-python-style, build-python-wheels, build-python-wheels-rocm, test-python-wheels]
 

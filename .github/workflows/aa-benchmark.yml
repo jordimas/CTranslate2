@@ -1,16 +1,22 @@
 name: aa-benchmark
 
+# Pushing a change to .github/aa-benchmark.json on aa-benchmark-plan starts a run with the
+# run ID and pair count in that file. workflow_dispatch only works once the file is on the
+# default branch.
 on:
+  push:
+    branches:
+      - aa-benchmark-plan
+    paths:
+      - .github/aa-benchmark.json
   workflow_dispatch:
     inputs:
       run-id:
         description: ID of a CI run whose wheel artifacts are tested on both sides
-        required: true
         type: string
       runs:
         description: A1/A2 pairs per model and compute type
         type: string
-        default: "12"
 
 jobs:
   aa-benchmark:
@@ -48,18 +54,35 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Resolve run ID and pair count
+        id: config
+        shell: bash
+        env:
+          INPUT_RUN_ID: ${{ inputs.run-id }}
+          INPUT_RUNS: ${{ inputs.runs }}
+        run: |
+          python -I - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          cfg = json.load(open(".github/aa-benchmark.json"))
+          run_id = os.environ["INPUT_RUN_ID"] or cfg["run-id"]
+          runs = os.environ["INPUT_RUNS"] or cfg["runs"]
+          assert re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", runs), (run_id, runs)
+          print(f"run-id={run_id}")
+          print(f"runs={runs}")
+          PY
+
       - name: Download candidate wheel
         uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.artifact }}
           path: candidate-wheels
-          run-id: ${{ inputs.run-id }}
+          run-id: ${{ steps.config.outputs.run-id }}
           github-token: ${{ github.token }}
 
       - name: Run A/A benchmark
         shell: bash
         env:
-          RUNS: ${{ inputs.runs }}
+          RUNS: ${{ steps.config.outputs.runs }}
           DEVICE: ${{ matrix.device }}
         run: |
           if [[ ! "$RUNS" =~ ^[0-9]+$ ]]; then

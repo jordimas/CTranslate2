@@ -60,39 +60,6 @@ namespace ctranslate2 {
       }
     }
 
-    // Fused vectorized_unary_transform + reduce_sum (same result, bit for bit).
-    template <CpuIsa ISA, typename T, typename Function>
-    static T vectorized_transform_and_sum(const T* x, T* y, dim_t size, const Function& func) {
-      using VecType = Vec<T, ISA>;
-
-      if (size == VecType::width) {  // reduce_sum sums a single vector sequentially.
-        vectorized_unary_transform<ISA>(x, y, size, func);
-        T accu = 0;
-        for (dim_t i = 0; i < size; ++i)
-          accu += y[i];
-        return accu;
-      }
-
-      const dim_t remaining = size % VecType::width;
-      size -= remaining;
-
-      // Store the remaining elements first to not read them back right after a partial store.
-      if (remaining != 0)
-        VecType::store(func(VecType::load(x + size, remaining)), y + size, remaining);
-
-      auto vec_accu = VecType::load(static_cast<T>(0));
-      for (dim_t i = 0; i < size; i += VecType::width) {
-        const auto v = func(VecType::load(x + i));
-        VecType::store(v, y + i);
-        vec_accu = VecType::add(vec_accu, v);
-      }
-
-      auto accu = VecType::reduce_add(vec_accu);
-      for (dim_t i = size; i < size + remaining; ++i)
-        accu += y[i];
-      return accu;
-    }
-
     template <CpuIsa ISA, typename T, typename Function>
     static void vectorized_binary_transform(const T* a,
                                             const T* b,
@@ -483,7 +450,19 @@ namespace ctranslate2 {
               Vec<float>::add);
             add<TARGET_ISA>(-x_max - std::log(exp_sum), x, y, size);
           } else {
-            const auto exp_sum = vectorized_transform_and_sum<TARGET_ISA>(x, y, size, vec_exp_func);
+            const dim_t remaining = size % VecType::width;
+            const dim_t main = size - remaining;
+            if (remaining != 0)  // Stored first to not read it back right after a partial store.
+              VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
+            auto vec_sum = VecType::load(0.f);
+            for (dim_t j = 0; j < main; j += VecType::width) {
+              const auto e = vec_exp_func(VecType::load(x + j));
+              VecType::store(e, y + j);
+              vec_sum = VecType::add(vec_sum, e);
+            }
+            auto exp_sum = VecType::reduce_add(vec_sum);
+            for (dim_t j = main; j < size; ++j)
+              exp_sum += y[j];
             mul<TARGET_ISA>(static_cast<float>(1) / exp_sum, y, y, size);
           }
         }

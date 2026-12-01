@@ -81,6 +81,28 @@ Rejected variants on the same machine (same benchmark): scalar-exp tail via
 `vectorized_map_reduce_all` is not bit-identical and reaches 0.57x (AVX512, 127 floats);
 llama.cpp style per-vector horizontal reduce into double is 0.70-0.86x everywhere.
 
+### GitHub-hosted runners (workflow run 46605795556, 2026-12-01)
+
+Shared VMs: timings are noisy (use for the trend). All finished jobs: bit-exactness check
+`3720 rows checked, 0 mismatches` for every ISA. Speedup of the fused kernel vs master
+(range over the hot `h` / cold `c` variants of each size):
+
+| Runner | CPU / ISA | 4096 | 32000 | 151936 | 127 |
+|---|---|---|---|---|---|
+| ubuntu-22.04 | AMD EPYC 7763, AVX2 | 1.12-1.14x | 1.14-1.17x | 1.13-1.16x | 0.96-0.97x |
+| ubuntu-24.04 | Intel Xeon 6975P-C, AVX2 | 1.08-1.13x | 1.07-1.12x | 1.08-1.11x | 1.02-1.03x |
+| ubuntu-24.04 | Intel Xeon 6975P-C, AVX512 | 1.07-1.08x | 1.08-1.12x | 1.06-1.08x | 0.96-0.98x |
+| ubuntu-22.04-arm | aarch64, NEON | 1.04-1.05x | 1.04-1.05x | 1.04-1.05x | 1.02x |
+| ubuntu-24.04-arm | aarch64, NEON | 1.02-1.03x | 1.06x | 1.06-1.07x | 1.00x |
+| macos-15-intel | Core i7-8700B, AVX2 | 0.98-0.99x | 0.98-1.07x | 0.98-1.04x | 0.91-1.06x |
+| macos-15 | Apple Silicon, NEON | not run yet (queued) | | | |
+
+Conclusions: the fused kernel is never meaningfully slower; gains grow with row size (+2-17% for
+rows >= 4096, largest on server x86, smallest on NEON), neutral for short rows. macos-15-intel
+(old 8th-gen Core) is a tie within noise. Rejected variants again: the llama.cpp style is slower on
+every runner (0.77-0.87x on x86, 0.88-0.99x on NEON); the scalar-exp-tail variant is not
+bit-identical and drops to 0.56-0.69x for short rows with AVX512.
+
 ## CI
 
 `.github/workflows/softmax-benchmark.yml` runs `run.sh` on ubuntu-22.04/24.04 (x86), ubuntu-22.04-arm/24.04-arm

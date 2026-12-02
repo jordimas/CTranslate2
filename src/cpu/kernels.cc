@@ -451,11 +451,31 @@ namespace ctranslate2 {
             add<TARGET_ISA>(-x_max - std::log(exp_sum), x, y, size);
           } else {
             float exp_sum;
-#if defined(CT2_X86_BUILD) || defined(__APPLE__)
+#if defined(CT2_X86_BUILD)
+            const dim_t remaining = size % VecType::width;
+            const dim_t main = size - remaining;
+            if (remaining != 0)  // Stored first to not read it back right after a partial store.
+              VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
+            auto vec_sum = VecType::load(0.f);
+            for (dim_t j = 0; j < main; j += VecType::width) {
+              const auto e = vec_exp_func(VecType::load(x + j));
+              VecType::store(e, y + j);
+              vec_sum = VecType::add(vec_sum, e);
+            }
+            if (size == VecType::width) {
+              exp_sum = 0.f;
+              for (dim_t j = 0; j < size; ++j)
+                exp_sum += y[j];
+            } else {
+              exp_sum = VecType::reduce_add(vec_sum);
+              for (dim_t j = main; j < size; ++j)
+                exp_sum += y[j];
+            }
+#elif defined(__APPLE__)
             if (size > (lengths ? VecType::width : dim_t(128))) {
               const dim_t remaining = size % VecType::width;
               const dim_t main = size - remaining;
-              if (remaining != 0)  // Stored first to not read it back right after a partial store.
+              if (remaining != 0)
                 VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
               auto vec_sum = VecType::load(0.f);
               for (dim_t j = 0; j < main; j += VecType::width) {
@@ -466,12 +486,14 @@ namespace ctranslate2 {
               exp_sum = VecType::reduce_add(vec_sum);
               for (dim_t j = main; j < size; ++j)
                 exp_sum += y[j];
-            } else
-#endif
-            {
+            } else {
               vectorized_unary_transform<TARGET_ISA>(x, y, size, vec_exp_func);
               exp_sum = reduce_sum<TARGET_ISA>(y, size);
             }
+#else
+            vectorized_unary_transform<TARGET_ISA>(x, y, size, vec_exp_func);
+            exp_sum = reduce_sum<TARGET_ISA>(y, size);
+#endif
             mul<TARGET_ISA>(static_cast<float>(1) / exp_sum, y, y, size);
           }
         }

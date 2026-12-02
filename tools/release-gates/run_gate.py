@@ -11,6 +11,9 @@ import json
 import math
 import os
 import pathlib
+import platform
+import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -50,8 +53,33 @@ def latest_version(pkg="ctranslate2"):
         return json.load(r)["info"]["version"]
 
 
+def is_intel_mac():
+    return sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+def create_conda_env(path):
+    """Create the env with PyTorch from conda-forge.
+
+    PyPI has no PyTorch wheels for Intel macOS newer than 2.2.2, which is too old for
+    the pinned transformers. conda-forge still builds osx-64 packages, so torch is
+    installed from there; pip then sees the pinned version as already satisfied.
+    """
+    micromamba = shutil.which("micromamba")
+    if micromamba is None:
+        sys.exit("micromamba is required on Intel macOS (brew install micromamba)")
+    pin = re.search(r"^torch==([\w.]+)", (ROOT / "requirements.txt").read_text(), re.M)
+    py_version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    subprocess.check_call([micromamba, "create", "-y", "-q", "-p", path,
+                           "-c", "conda-forge", "--override-channels",
+                           f"python={py_version}", f"pytorch={pin.group(1)}"])
+
+
 def make_venv(path, ct2_spec):
-    venv.EnvBuilder(with_pip=True, clear=True).create(path)
+    if is_intel_mac():
+        shutil.rmtree(path, ignore_errors=True)
+        create_conda_env(path)
+    else:
+        venv.EnvBuilder(with_pip=True, clear=True).create(path)
     if sys.platform == "win32":
         py = os.path.join(path, "Scripts", "python.exe")
     else:

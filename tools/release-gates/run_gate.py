@@ -63,13 +63,11 @@ def create_conda_env(path):
     PyPI has no PyTorch wheels for Intel macOS newer than 2.2.2, which is too old for
     the pinned transformers. conda-forge still builds osx-64 packages, so torch is
     installed from there; pip then sees the pinned version as already satisfied.
+    micromamba must be installed on the runner.
     """
-    micromamba = shutil.which("micromamba")
-    if micromamba is None:
-        sys.exit("micromamba is required on Intel macOS (brew install micromamba)")
     pin = re.search(r"^torch==([\w.]+)", (ROOT / "requirements.txt").read_text(), re.M)
     py_version = f"{sys.version_info.major}.{sys.version_info.minor}"
-    subprocess.check_call([micromamba, "create", "-y", "-q", "-p", path,
+    subprocess.check_call(["micromamba", "create", "-y", "-q", "-p", path,
                            "-c", "conda-forge", "--override-channels",
                            f"python={py_version}", f"pytorch={pin.group(1)}"])
 

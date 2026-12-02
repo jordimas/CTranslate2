@@ -35,7 +35,7 @@ class MetricValidationTest(unittest.TestCase):
         for task, metric, quality in (
             ("whisper_wer", "rtf_inverse", {"wer": 0.1}),
             ("opus_bleu", "tokens_per_sec", {"bleu": 30}),
-            ("t5gemma_generation", "tokens_per_sec", {}),
+            ("gemma_generation", "tokens_per_sec", {}),
         ):
             for baseline in (1, 100):
                 for ratio, expected_failure in ((0.8, True), (0.95, False)):

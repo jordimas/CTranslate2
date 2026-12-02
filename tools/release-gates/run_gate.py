@@ -36,7 +36,7 @@ RULES = {
         "bleu":           (1.0,  True, False),  # -1 BLEU point
         "tokens_per_sec": (0.10, True, True),
     },
-    "t5gemma_generation": {
+    "gemma_generation": {
         "tokens_per_sec": (0.10, True, True),
     },
 }

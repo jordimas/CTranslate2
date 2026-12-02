@@ -82,3 +82,13 @@ Goal: the most reliable comparison possible. Apply these on top of the protocol 
 **Report with uncertainty**
 - State every result as a ratio with a confidence interval and the noise floor beside it. Label anything inside the floor "inconclusive", never "faster" or "slower".
 - Replicate any claimed win on at least two machines and in at least two sessions before accepting it.
+
+## Benchmark models and open items
+
+The A/A runs use the release gate's tasks: Whisper tiny (`whisper_wer`), `Helsinki-NLP/opus-mt-en-de` (`opus_bleu`) and `unsloth/gemma-3-270m` (`gemma_generation`, a decoder-only `ctranslate2.Generator`). The matrix named above (medium and large-v3, 60 s audio, beam 5) is not what the gate runs and is not covered.
+
+- The branch was behind `master`, so its `tasks.py` had no `gemma_generation` task and the earlier A/A data does not cover that model. The task is now part of the benchmark.
+- T5Gemma (`t5gemma_generation`) is removed from the benchmark, since the encoder-decoder `Translator` path is already covered by opus-mt. The T5Gemma prompt-count sweep (`aa-t5gemma-sweep`) is removed with it. Its result: more prompts per measurement did not reliably reduce A/A noise on `ubuntu-22.04` (3-5x noisier than `hp-amd` at every prompt count).
+- No A/A data exists yet for `gemma_generation`. Run it on every machine before using it in an A/B decision.
+- Intel macOS has produced no data: the job needs `micromamba` on the runner.
+- The harness prints only medians. Add per-pair ratios, CV, bootstrap CI of the median ratio, position bias and drift, and write raw timings to JSON.

@@ -1,0 +1,98 @@
+# Probe: which way of running PyTorch (conda-forge) next to the unmodified PyPI
+# ctranslate2 wheel avoids the OpenMP crash on Intel macOS? The wheel bundles
+# libiomp5; conda's torch brings libiomp5 (cpu_mkl) or libomp (cpu_generic).
+# Each matrix entry is one hypothesis. Result = job conclusion + step summary.
+name: mac-intel-openmp-probe
+
+on:
+  push:
+    branches:
+      - aa-benchmark-plan
+    paths:
+      - .github/workflows/mac-intel-openmp-probe.yml
+
+jobs:
+  probe:
+    runs-on: mac-intel
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # control: reproduces the crash seen in the A/A benchmark
+          - name: c0-generic-control
+            build: cpu_generic
+          # H1: allow two runtimes
+          - name: h1-mkl-kmp-dup
+            build: cpu_mkl
+            kmp_dup: "TRUE"
+          - name: h2-generic-kmp-dup
+            build: cpu_generic
+            kmp_dup: "TRUE"
+          # H2: force a single runtime by preloading the wheel's libiomp5
+          - name: h3-generic-preload-ct2-iomp
+            build: cpu_generic
+            preload: ct2
+          - name: h4-mkl-preload-ct2-iomp
+            build: cpu_mkl
+            kmp_dup: "TRUE"
+            preload: ct2
+          # H3: make the wheel use the environment's runtime instead of its own
+          - name: h5-generic-wheel-uses-env-libomp
+            build: cpu_generic
+            swap: libomp
+          - name: h6-mkl-wheel-uses-env-libiomp5
+            build: cpu_mkl
+            swap: libiomp5
+          # H4: no OpenMP worker threads at all
+          - name: h7-generic-omp-threads-1
+            build: cpu_generic
+            omp_threads: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Probe ${{ matrix.name }}
+        shell: bash
+        env:
+          BUILD: ${{ matrix.build }}
+          KMP_DUP: ${{ matrix.kmp_dup }}
+          PRELOAD: ${{ matrix.preload }}
+          SWAP: ${{ matrix.swap }}
+          OMP_THREADS: ${{ matrix.omp_threads }}
+        run: |
+          set -uo pipefail
+          ENV="$RUNNER_TEMP/probe-env"
+          rm -rf "$ENV"
+          micromamba create -y -q -p "$ENV" -c conda-forge --override-channels \
+            python=3.12 "pytorch=2.15.0=${BUILD}*" || exit 10
+          "$ENV/bin/python" -m pip install -q ctranslate2 \
+            -r tools/release-gates/requirements.txt || exit 11
+          CT2_LIBS=$("$ENV/bin/python" -c "import ctranslate2,os;print(os.path.join(os.path.dirname(ctranslate2.__file__),'.dylibs'))")
+          {
+            echo "### ${{ matrix.name }}"
+            "$ENV/bin/python" -m pip list 2>/dev/null | grep -iE "^(torch|ctranslate2|transformers|numpy) "
+            ls "$CT2_LIBS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          case "$SWAP" in
+            libomp)    cp "$ENV/lib/libomp.dylib"    "$CT2_LIBS/libiomp5.dylib" ;;
+            libiomp5)  cp "$ENV/lib/libiomp5.dylib"  "$CT2_LIBS/libiomp5.dylib" ;;
+          esac
+          [ -n "$KMP_DUP" ] && export KMP_DUPLICATE_LIB_OK="$KMP_DUP"
+          [ -n "$OMP_THREADS" ] && export OMP_NUM_THREADS="$OMP_THREADS"
+          [ "$PRELOAD" = "ct2" ] && export DYLD_INSERT_LIBRARIES="$CT2_LIBS/libiomp5.dylib"
+
+          # 1. both libraries loaded, torch spawns OpenMP threads
+          "$ENV/bin/python" -c "
+          import torch, ctranslate2
+          a = torch.randn(1500, 1500)
+          for _ in range(20):
+              a = (a @ a).tanh()
+          print('torch + ctranslate2 ok', torch.__version__, ctranslate2.__version__)
+          "
+          RC1=$?
+          # 2. the real step that crashed in the benchmark
+          "$ENV/bin/python" tools/release-gates/tasks.py convert opus_bleu "$RUNNER_TEMP/probe-out"
+          RC2=$?
+          echo "import/matmul rc=$RC1, convert rc=$RC2" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ $RC1 -eq 0 ] && [ $RC2 -eq 0 ]

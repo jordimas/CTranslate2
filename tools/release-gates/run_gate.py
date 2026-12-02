@@ -88,16 +88,18 @@ def create_conda_env(path):
 def share_openmp_runtime(py, env_path):
     """Make the ctranslate2 wheel use the env's OpenMP runtime instead of its own.
 
-    The wheel bundles libiomp5; conda's torch loads another OpenMP runtime in the
-    same process, and two runtimes segfault when they start worker threads
-    (KMP_DUPLICATE_LIB_OK does not help). Replacing the bundled copy with the env's
-    libiomp5 leaves a single runtime. Only the installed copy is modified.
+    The wheel bundles libiomp5; conda's torch loads libomp from the env in the same
+    process. Two OpenMP runtimes segfault when they start worker threads
+    (KMP_DUPLICATE_LIB_OK does not help), and a *copy* of libomp is still a second
+    runtime ("OMP: Error #15"). Linking the bundled libiomp5 to the very same file
+    torch loads leaves a single runtime. Only the installed copy is modified.
     """
     ct2_dir = subprocess.check_output(
         [py, "-c", "import ctranslate2, os; print(os.path.dirname(ctranslate2.__file__))"],
         text=True).strip()
-    shutil.copy(os.path.join(env_path, "lib", "libiomp5.dylib"),
-                os.path.join(ct2_dir, ".dylibs", "libiomp5.dylib"))
+    bundled = os.path.join(ct2_dir, ".dylibs", "libiomp5.dylib")
+    os.remove(bundled)
+    os.symlink(os.path.realpath(os.path.join(env_path, "lib", "libomp.dylib")), bundled)
 
 
 def make_venv(path, ct2_spec):

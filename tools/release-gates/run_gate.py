@@ -47,9 +47,6 @@ RULES = {
     "gemma_generation": {
         "tokens_per_sec": (0.10, True, True),
     },
-    "gemma_1b_generation": {
-        "tokens_per_sec": (0.10, True, True),
-    },
 }
 
 

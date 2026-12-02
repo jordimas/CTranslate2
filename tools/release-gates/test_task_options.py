@@ -37,7 +37,7 @@ class TaskOptionsTest(unittest.TestCase):
             self.assertEqual({call.args[2]: call.args[3] for call in evaluate.call_args_list},
                              {"whisper_wer": limit, "opus_bleu": 13,
                               "whisper_small_wer": limit, "whisper_medium_wer": limit,
-                              "gemma_generation": limit, "gemma_1b_generation": limit})
+                              "gemma_generation": limit})
 
 
 class ComputeTypesTest(unittest.TestCase):

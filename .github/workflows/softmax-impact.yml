@@ -24,6 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: hp-amd
           - os: ubuntu-22.04
           - os: ubuntu-24.04
           - os: ubuntu-22.04-arm

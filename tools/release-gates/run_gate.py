@@ -64,7 +64,11 @@ def create_conda_env(path):
     the pinned transformers. conda-forge still builds osx-64 packages, so torch is
     installed from there; pip then sees the pinned version as already satisfied.
     micromamba must be installed on the runner.
+
+    conda's torch loads Intel's libiomp5 while the ctranslate2 wheel loads libomp;
+    two OpenMP runtimes in one process segfault unless duplicates are allowed.
     """
+    os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
     pin = re.search(r"^torch==([\w.]+)", (ROOT / "requirements.txt").read_text(), re.M)
     py_version = f"{sys.version_info.major}.{sys.version_info.minor}"
     subprocess.check_call(["micromamba", "create", "-y", "-q", "-p", path,

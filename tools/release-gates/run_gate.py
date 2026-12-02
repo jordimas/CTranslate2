@@ -36,7 +36,18 @@ RULES = {
         "bleu":           (1.0,  True, False),  # -1 BLEU point
         "tokens_per_sec": (0.10, True, True),
     },
+    "whisper_small_wer": {
+        "wer":         (0.01,  False, False),
+        "rtf_inverse": (0.10,  True,  True),
+    },
+    "whisper_medium_wer": {
+        "wer":         (0.01,  False, False),
+        "rtf_inverse": (0.10,  True,  True),
+    },
     "gemma_generation": {
+        "tokens_per_sec": (0.10, True, True),
+    },
+    "gemma_1b_generation": {
         "tokens_per_sec": (0.10, True, True),
     },
 }

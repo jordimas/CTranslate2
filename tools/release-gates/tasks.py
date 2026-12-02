@@ -1,5 +1,6 @@
 """Release-gate tasks returning metrics."""
 
+import functools
 import time
 
 CPU_THREADS = 2
@@ -33,21 +34,25 @@ def _load_librispeech(limit):
     return out
 
 
+WHISPER_SIZES = {"whisper_wer": "tiny", "whisper_small_wer": "small",
+                 "whisper_medium_wer": "medium"}
+
+
 def load_task_model(task, device, compute_type, model_dir=None):
-    if task == "whisper_wer":
+    if task in WHISPER_SIZES:
         from faster_whisper import WhisperModel
-        return WhisperModel("tiny", device=device, compute_type=compute_type,
+        return WhisperModel(WHISPER_SIZES[task], device=device, compute_type=compute_type,
                             cpu_threads=CPU_THREADS, num_workers=1)
     if not model_dir:
         raise ValueError(f"{task}: --model-dir is required")
     import ctranslate2
-    cls = ctranslate2.Generator if task == "gemma_generation" else ctranslate2.Translator
+    cls = ctranslate2.Generator if task in GEMMA_MODELS else ctranslate2.Translator
     return cls(model_dir, device=device, compute_type=compute_type,
                intra_threads=CPU_THREADS, inter_threads=1)
 
 
 def effective_compute_type(task, model):
-    return (model.model if task == "whisper_wer" else model).compute_type
+    return (model.model if task in WHISPER_SIZES else model).compute_type
 
 
 def resolve_compute_types(task, device="cpu", model_dir=None):
@@ -59,11 +64,11 @@ def resolve_compute_types(task, device="cpu", model_dir=None):
     return resolved
 
 
-def run_whisper_wer(limit=300, device="cpu", compute_type="default"):
+def run_whisper_wer(limit=300, device="cpu", compute_type="default", task="whisper_wer"):
     import jiwer
 
     samples = _load_librispeech(limit)
-    model = load_task_model("whisper_wer", device, compute_type)
+    model = load_task_model(task, device, compute_type)
 
     def transcribe(batch):
         for audio, _, _ in batch:
@@ -77,12 +82,15 @@ def run_whisper_wer(limit=300, device="cpu", compute_type="default"):
 
     return {"wer": jiwer.wer(refs, hyps),
             "rtf_inverse": audio_sec / elapsed,
-            "compute_type": effective_compute_type("whisper_wer", model)}
+            "compute_type": effective_compute_type(task, model)}
 
 
 OPUS_MODEL = "Helsinki-NLP/opus-mt-en-de"
-GEMMA_MODEL = "unsloth/gemma-3-270m"  # ungated mirror of google/gemma-3-270m
-GEMMA_REVISION = "edcf1fe394ee1168e7c5538afd104cfb1f7947e6"
+GEMMA_MODELS = {
+    # unsloth/gemma-3-270m is an ungated mirror of google/gemma-3-270m.
+    "gemma_generation": ("unsloth/gemma-3-270m", "edcf1fe394ee1168e7c5538afd104cfb1f7947e6"),
+    "gemma_1b_generation": ("jordimas/gemma-3-1b-it", "dcc83ea841ab6100d6b47a070329e1ba4cf78752"),
+}
 
 
 def convert_opus_bleu(out_dir):
@@ -90,9 +98,10 @@ def convert_opus_bleu(out_dir):
     TransformersConverter(OPUS_MODEL).convert(out_dir, force=True)
 
 
-def convert_gemma_generation(out_dir):
+def convert_gemma_generation(out_dir, task="gemma_generation"):
     from ctranslate2.converters.transformers import TransformersConverter
-    TransformersConverter(GEMMA_MODEL, revision=GEMMA_REVISION).convert(
+    model, revision = GEMMA_MODELS[task]
+    TransformersConverter(model, revision=revision).convert(
         out_dir, force=True, quantization="float32")
 
 
@@ -124,7 +133,8 @@ def run_opus_bleu(limit=500, device="cpu", *, model_dir, compute_type="default")
             "compute_type": translator.compute_type}
 
 
-def run_gemma_generation(limit=50, device="cpu", *, model_dir, compute_type="default"):
+def run_gemma_generation(limit=50, device="cpu", *, model_dir, compute_type="default",
+                         task="gemma_generation"):
     import transformers
     from datasets import load_dataset
 
@@ -134,10 +144,11 @@ def run_gemma_generation(limit=50, device="cpu", *, model_dir, compute_type="def
                for context, question in zip(samples["context"], samples["question"])]
     if not prompts:
         raise ValueError("Generation requires at least one prompt")
-    tokenizer = transformers.AutoTokenizer.from_pretrained(GEMMA_MODEL, revision=GEMMA_REVISION)
+    model_name, revision = GEMMA_MODELS[task]
+    tokenizer = transformers.AutoTokenizer.from_pretrained(model_name, revision=revision)
     inputs = [tokenizer.convert_ids_to_tokens(tokenizer.encode(p, truncation=True, max_length=512))
               for p in prompts]
-    generator = load_task_model("gemma_generation", device, compute_type, model_dir)
+    generator = load_task_model(task, device, compute_type, model_dir)
     results, elapsed = run_and_measure(
         # Throughput includes prompt tokens because generate_batch returns them by default.
         generator.generate_batch, inputs, warmup_size=8,
@@ -148,9 +159,14 @@ def run_gemma_generation(limit=50, device="cpu", *, model_dir, compute_type="def
 
 TASKS = {"whisper_wer": run_whisper_wer, "opus_bleu": run_opus_bleu,
          "gemma_generation": run_gemma_generation}
+TASKS.update({task: functools.partial(run_whisper_wer, task=task)
+              for task in WHISPER_SIZES if task != "whisper_wer"})
+TASKS.update({task: functools.partial(run_gemma_generation, task=task)
+              for task in GEMMA_MODELS if task != "gemma_generation"})
 
-CONVERTERS = {"opus_bleu": convert_opus_bleu,
-              "gemma_generation": convert_gemma_generation}
+CONVERTERS = {"opus_bleu": convert_opus_bleu}
+CONVERTERS.update({task: functools.partial(convert_gemma_generation, task=task)
+                   for task in GEMMA_MODELS})
 
 
 if __name__ == "__main__":

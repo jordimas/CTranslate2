@@ -65,15 +65,14 @@ def create_conda_env(path):
     installed from there; pip then sees the pinned version as already satisfied.
     micromamba must be installed on the runner.
 
-    conda's torch loads Intel's libiomp5 while the ctranslate2 wheel loads libomp;
-    two OpenMP runtimes in one process segfault unless duplicates are allowed.
+    The cpu_generic build is used because the default cpu_mkl build loads Intel's
+    libiomp5, which segfaults next to the libomp loaded by the ctranslate2 wheel.
     """
-    os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
     pin = re.search(r"^torch==([\w.]+)", (ROOT / "requirements.txt").read_text(), re.M)
     py_version = f"{sys.version_info.major}.{sys.version_info.minor}"
     subprocess.check_call(["micromamba", "create", "-y", "-q", "-p", path,
                            "-c", "conda-forge", "--override-channels",
-                           f"python={py_version}", f"pytorch={pin.group(1)}"])
+                           f"python={py_version}", f"pytorch={pin.group(1)}=cpu_generic*"])
 
 
 def make_venv(path, ct2_spec):

@@ -1,26 +1,20 @@
 #!/usr/bin/env bash
 # Measures the impact of the softmax change: builds a baseline (same sources, but src/cpu/kernels.cc
 # from BASE_REF) and a candidate (the checked-out tree), then
-#   1. runs benchmark_ops (softmax, masked_softmax, softmax_sizes) alternating baseline/candidate,
-#   2. builds both Python wheels and runs the release gate with baseline = BASE_REF build.
+#   runs benchmark_ops (softmax, masked_softmax, softmax_sizes) alternating baseline/candidate.
 # Run from the repository root. Linux (x86_64/aarch64) and macOS. Results go to $OUT/summary.md.
 #
 # Env: BASE_REF   git ref providing the baseline kernels.cc (default: origin/master merge-base)
 #      OUT        output dir (default: ./softmax-impact)
-#      RUN_GATE   1 (default) / 0
-#      GATE_ARGS  extra args for run_gate.py (default: --limit 20 --bleu-limit 500)
 #      BENCH_REPS alternating repetitions per benchmark (default 5)
 #      CMAKE_EXTRA  extra cmake options (overrides the per-platform backend selection)
 #      SKIP_DEPS  1 to skip installing system packages
-#      PYTHON     Python used for wheels and the gate (default python3, 3.12 recommended)
 set -euo pipefail
 
 ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT"
 OUT=${OUT:-$ROOT/softmax-impact}
 BASE_REF=${BASE_REF:-$(git merge-base HEAD origin/master)}
-RUN_GATE=${RUN_GATE:-1}
-GATE_ARGS=${GATE_ARGS:---limit 20 --bleu-limit 500}
 BENCH_REPS=${BENCH_REPS:-5}
 MKL_VERSION=${MKL_VERSION:-2025.3}
 OS=$(uname -s); ARCH=$(uname -m)
@@ -65,7 +59,7 @@ build() { # name srcdir
 build baseline "$BASE"
 build candidate "$CAND"
 
-# ---- 1. benchmark_ops ----
+# ---- benchmark_ops ----
 log "benchmark_ops"
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 python3 - "$OUT" "$BENCH_REPS" "$BASE_REF" >"$OUT/bench.md" <<'PY'
@@ -97,33 +91,3 @@ PY
   echo; cat "$OUT/bench.md"
 } >"$SUMMARY"
 cat "$SUMMARY"
-
-# ---- 2. release gate, baseline = BASE_REF build ----
-if [ "$RUN_GATE" = 1 ]; then
-  log "python wheels"
-  VENV=$OUT/venv
-  PYTHON=${PYTHON:-python3}
-  "$PYTHON" -m venv "$VENV" 2>/dev/null || { rm -rf "$VENV"; uv venv -q --python "$PYTHON" "$VENV"; }  # no ensurepip: use uv
-  PY=$VENV/bin/python
-  "$PY" -m pip install -q -U pip wheel setuptools pybind11 numpy pyyaml 2>/dev/null \
-    || uv pip install -q --python "$PY" pip wheel setuptools pybind11 numpy pyyaml
-  for n in baseline candidate; do
-    rm -rf "$OUT/pysrc-$n"; cp -r "$ROOT/python" "$OUT/pysrc-$n"
-    rm -rf "$OUT/pysrc-$n/build" "$OUT"/pysrc-$n/*.egg-info
-    (cd "$OUT/pysrc-$n" && CTRANSLATE2_ROOT="$OUT/prefix-$n" "$PY" -m pip wheel -q --no-deps --no-build-isolation . -w "$OUT/wheels-$n")
-  done
-  log "release gate (baseline = $BASE_REF build)"
-  set +e
-  # shellcheck disable=SC2086
-  "$PYTHON" tools/release-gates/run_gate.py --baseline-wheel "$(ls "$OUT"/wheels-baseline/*.whl)" \
-      --candidate-wheel "$(ls "$OUT"/wheels-candidate/*.whl)" $GATE_ARGS 2>&1 | tee "$OUT/gate.log"
-  gate_rc=${PIPESTATUS[0]}
-  set -e
-  {
-    echo; echo "### release gate (baseline = master build, candidate = this branch)"
-    echo "exit code: $gate_rc"; echo '```'
-    grep -E "^\[gate\] [a-z0-9_]+: compute_type=|median|FAIL|confirmed" "$OUT/gate.log" | grep -v "measurements=" || true
-    echo '```'
-  } >>"$SUMMARY"
-  exit "$gate_rc"
-fi

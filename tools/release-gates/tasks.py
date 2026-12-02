@@ -33,24 +33,10 @@ def _load_librispeech(limit):
     return out
 
 
-# Opt-in whisper variants (not part of the default gate): task -> (model name or path, env override).
-WHISPER_TASKS = {
-    "whisper_wer": ("tiny", "GATE_WHISPER_TINY"),
-    "whisper_medium_wer": ("medium", "GATE_WHISPER_MEDIUM"),
-    "whisper_large_v3_wer": ("large-v3", "GATE_WHISPER_LARGE_V3"),
-}
-
-
-def whisper_model_name(task):
-    import os
-    name, env = WHISPER_TASKS[task]
-    return os.environ.get(env, name)
-
-
 def load_task_model(task, device, compute_type, model_dir=None):
-    if task in WHISPER_TASKS:
+    if task == "whisper_wer":
         from faster_whisper import WhisperModel
-        return WhisperModel(whisper_model_name(task), device=device, compute_type=compute_type,
+        return WhisperModel("tiny", device=device, compute_type=compute_type,
                             cpu_threads=CPU_THREADS, num_workers=1)
     if not model_dir:
         raise ValueError(f"{task}: --model-dir is required")
@@ -61,7 +47,7 @@ def load_task_model(task, device, compute_type, model_dir=None):
 
 
 def effective_compute_type(task, model):
-    return (model.model if task in WHISPER_TASKS else model).compute_type
+    return (model.model if task == "whisper_wer" else model).compute_type
 
 
 def resolve_compute_types(task, device="cpu", model_dir=None):
@@ -73,11 +59,11 @@ def resolve_compute_types(task, device="cpu", model_dir=None):
     return resolved
 
 
-def run_whisper_wer(limit=300, device="cpu", compute_type="default", task="whisper_wer"):
+def run_whisper_wer(limit=300, device="cpu", compute_type="default"):
     import jiwer
 
     samples = _load_librispeech(limit)
-    model = load_task_model(task, device, compute_type)
+    model = load_task_model("whisper_wer", device, compute_type)
 
     def transcribe(batch):
         for audio, _, _ in batch:
@@ -91,8 +77,7 @@ def run_whisper_wer(limit=300, device="cpu", compute_type="default", task="whisp
 
     return {"wer": jiwer.wer(refs, hyps),
             "rtf_inverse": audio_sec / elapsed,
-            "compute_type": effective_compute_type(task, model),
-            "transcripts": hyps}
+            "compute_type": effective_compute_type("whisper_wer", model)}
 
 
 OPUS_MODEL = "Helsinki-NLP/opus-mt-en-de"
@@ -190,14 +175,7 @@ def run_gemma_generation(limit=50, device="cpu", *, model_dir, compute_type="def
             "compute_type": generator.compute_type}
 
 
-def _whisper_task(task):
-    return lambda **kw: run_whisper_wer(task=task, **kw)
-
-
-TASKS = {"whisper_wer": run_whisper_wer,
-         "whisper_medium_wer": _whisper_task("whisper_medium_wer"),
-         "whisper_large_v3_wer": _whisper_task("whisper_large_v3_wer"),
-         "opus_bleu": run_opus_bleu,
+TASKS = {"whisper_wer": run_whisper_wer, "opus_bleu": run_opus_bleu,
          "t5gemma_generation": run_t5gemma_generation,
          "gemma_generation": run_gemma_generation}
 

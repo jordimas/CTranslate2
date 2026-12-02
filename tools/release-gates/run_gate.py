@@ -11,7 +11,6 @@ import json
 import math
 import os
 import pathlib
-import shutil
 import statistics
 import subprocess
 import sys
@@ -30,15 +29,6 @@ RULES = {
         "wer":         (0.01,  False, False),   # +1 WER percentage point
         "rtf_inverse": (0.10,  True,  True),   # >10% throughput drop
     },
-    # Opt-in (--tasks): same rules as whisper_wer, larger models.
-    "whisper_medium_wer": {
-        "wer":         (0.01,  False, False),
-        "rtf_inverse": (0.10,  True,  True),
-    },
-    "whisper_large_v3_wer": {
-        "wer":         (0.01,  False, False),
-        "rtf_inverse": (0.10,  True,  True),
-    },
     "opus_bleu": {
         "bleu":           (1.0,  True, False),  # -1 BLEU point
         "tokens_per_sec": (0.10, True, True),
@@ -52,8 +42,6 @@ RULES = {
 }
 
 
-DEFAULT_TASKS = ("whisper_wer", "opus_bleu", "t5gemma_generation", "gemma_generation")
-
 MetricResult = namedtuple("MetricResult", "baseline candidate failed performance")
 
 MEASUREMENT_PAIRS = 3
@@ -66,32 +54,21 @@ def latest_version(pkg="ctranslate2"):
 
 
 def make_venv(path, ct2_spec):
-    py = os.path.join(path, "Scripts" if sys.platform == "win32" else "bin",
-                      "python.exe" if sys.platform == "win32" else "python")
-    try:
-        venv.EnvBuilder(with_pip=True, clear=True).create(path)
-    except subprocess.CalledProcessError:
-        # Interpreters without ensurepip (e.g. uv-managed Python): fall back to uv.
-        uv = shutil.which("uv")
-        if not uv:
-            raise
-        shutil.rmtree(path, ignore_errors=True)
-        subprocess.check_call([uv, "venv", "-q", "--python", sys.executable, path])
-        subprocess.check_call([uv, "pip", "install", "-q", "--python", py, "pip", ct2_spec,
-                               "-r", str(ROOT / "requirements.txt")])
-        return py
+    venv.EnvBuilder(with_pip=True, clear=True).create(path)
+    if sys.platform == "win32":
+        py = os.path.join(path, "Scripts", "python.exe")
+    else:
+        py = os.path.join(path, "bin", "python")
     subprocess.check_call([py, "-m", "pip", "install", "-q", "-U", "pip"])
     subprocess.check_call([py, "-m", "pip", "install", "-q", ct2_spec,
                            "-r", str(ROOT / "requirements.txt")])
     return py
 
 
-def convert_models(py, out_root, selected=None):
+def convert_models(py, out_root):
     """Convert each CT2 model once per venv; return {task: path}."""
     dirs = {}
     for task in tasks.CONVERTERS:
-        if selected is not None and task not in selected:
-            continue
         out_dir = os.path.join(out_root, task)
         os.makedirs(out_dir, exist_ok=True)
         print(f"[gate] converting {task} with {py}", flush=True)
@@ -212,10 +189,6 @@ def main():
                    help="pip spec or wheel path (defaults to PyPI = self-test)")
     candidate.add_argument("--candidate-wheel-pattern",
                            help="glob matching exactly one candidate wheel")
-    p.add_argument("--baseline-wheel", default=None,
-                   help="pip spec or wheel path used as baseline (default: latest PyPI release)")
-    p.add_argument("--tasks", nargs="+", choices=list(RULES), default=list(DEFAULT_TASKS),
-                   help="tasks to run (default: the standard gate tasks)")
     p.add_argument("--limit", type=int, default=50, help="0 = full task set")
     p.add_argument("--bleu-limit", type=int, default=500,
                    help="number of translation sentences (default: 500; overrides --limit)")
@@ -229,9 +202,7 @@ def main():
             p.error(f"Expected exactly one candidate wheel, found {len(wheels)}: {wheels}")
         args.candidate_wheel = str(pathlib.Path(wheels[0]).resolve())
 
-    baseline_spec = args.baseline_wheel or f"ctranslate2=={latest_version()}"
-    if args.baseline_wheel and os.path.exists(args.baseline_wheel):
-        baseline_spec = str(pathlib.Path(args.baseline_wheel).resolve())
+    baseline_spec = f"ctranslate2=={latest_version()}"
     print(f"[gate] baseline={baseline_spec} candidate={args.candidate_wheel}")
 
     with tempfile.TemporaryDirectory(prefix="release-gate-") as tmp:
@@ -241,12 +212,12 @@ def main():
         cand_py = make_venv(os.path.join(tmp, "candidate"), args.candidate_wheel)
 
         model_dirs = {
-            "baseline": convert_models(base_py, os.path.join(tmp, "baseline-models"), args.tasks),
-            "candidate": convert_models(cand_py, os.path.join(tmp, "candidate-models"), args.tasks),
+            "baseline": convert_models(base_py, os.path.join(tmp, "baseline-models")),
+            "candidate": convert_models(cand_py, os.path.join(tmp, "candidate-models")),
         }
 
         failed = False
-        for task in args.tasks:
+        for task in RULES:
             task_limit = args.bleu_limit if task == "opus_bleu" else args.limit
             for compute_type in select_compute_types(base_py, cand_py, task, args.device, model_dirs):
                 print(f"[gate] {task}: compute_type={compute_type}", flush=True)

@@ -1,18 +1,12 @@
 name: Softmax impact
 
-# Measures the end-to-end impact of the softmax change on every kind of hosted runner:
-#  - benchmark_ops (softmax, masked_softmax, softmax_sizes): baseline vs candidate, alternating runs
-#  - release gate (whisper tiny, opus-mt, T5Gemma, Gemma): baseline = same sources with master's
-#    src/cpu/kernels.cc, candidate = this branch, so the softmax kernel is the only difference.
+# Measures the impact of the softmax change on every kind of hosted runner:
+# benchmark_ops (softmax, masked_softmax, softmax_sizes): baseline vs candidate, alternating runs.
+# Baseline = same sources with master's src/cpu/kernels.cc, so the softmax kernel is the only difference.
 # Timings on shared runners are noisy: read the trend across hardware, not small deltas.
 
 on:
   workflow_dispatch:
-    inputs:
-      gate:
-        description: "Run release gate (1 or 0)"
-        required: false
-        default: "0"
   pull_request:
     branches:
       - master
@@ -20,46 +14,31 @@ on:
       - src/cpu/kernels.cc
       - src/cpu/vec*.h
       - tools/benchmark/softmax_impact/**
-      - tools/release-gates/**
       - .github/workflows/softmax-impact.yml
 
 jobs:
   softmax-impact:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-22.04
-            gate: 1
           - os: ubuntu-24.04
-            gate: 1
           - os: ubuntu-22.04-arm
-            gate: 1
           - os: ubuntu-24.04-arm
-            gate: 1
           - os: macos-15
-            gate: 1
-          # The gate requirements (torch) have no wheels for Intel macOS: benchmark_ops only.
           - os: macos-15-intel
-            gate: 0
 
     steps:
       - uses: actions/checkout@v5
         with:
-          submodules: recursive
           fetch-depth: 0
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-
-      - name: Benchmark and release gate
+      - name: Benchmark
         shell: bash
         env:
-          CT2_VERBOSE: "1"
-          RUN_GATE: ${{ inputs.gate || 0 }}
           BASE_REF: ${{ github.event.pull_request.base.sha }}
           OUT: ${{ github.workspace }}/softmax-impact
         run: |
@@ -80,5 +59,4 @@ jobs:
           path: |
             softmax-impact/summary.md
             softmax-impact/bench.md
-            softmax-impact/gate.log
             softmax-impact/cmake-*.log

@@ -451,7 +451,7 @@ namespace ctranslate2 {
             add<TARGET_ISA>(-x_max - std::log(exp_sum), x, y, size);
           } else {
             float exp_sum;
-#if defined(CT2_X86_BUILD)
+#if defined(CT2_X86_BUILD) && !defined(__AVX512F__)
             const dim_t remaining = size % VecType::width;
             const dim_t main = size - remaining;
             if (remaining != 0)  // Stored first to not read it back right after a partial store.
@@ -471,11 +471,11 @@ namespace ctranslate2 {
               for (dim_t j = main; j < size; ++j)
                 exp_sum += y[j];
             }
-#elif defined(__APPLE__)
-            if (size > (lengths ? VecType::width : dim_t(128))) {
+#elif defined(__AVX512F__) || defined(__APPLE__)
+            if (size > (lengths ? VecType::width : dim_t(64))) {
               const dim_t remaining = size % VecType::width;
               const dim_t main = size - remaining;
-              if (remaining != 0)
+              if (remaining != 0)  // Stored first to not read it back right after a partial store.
                 VecType::store(vec_exp_func(VecType::load(x + main, remaining)), y + main, remaining);
               auto vec_sum = VecType::load(0.f);
               for (dim_t j = 0; j < main; j += VecType::width) {

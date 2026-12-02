@@ -450,8 +450,6 @@ namespace ctranslate2 {
               Vec<float>::add);
             add<TARGET_ISA>(-x_max - std::log(exp_sum), x, y, size);
           } else {
-            float exp_sum;
-#if defined(CT2_X86_BUILD)
             const dim_t remaining = size % VecType::width;
             const dim_t main = size - remaining;
             if (remaining != 0)  // Stored first to not read it back right after a partial store.
@@ -462,19 +460,9 @@ namespace ctranslate2 {
               VecType::store(e, y + j);
               vec_sum = VecType::add(vec_sum, e);
             }
-            if (size == VecType::width) {
-              exp_sum = 0.f;
-              for (dim_t j = 0; j < size; ++j)
-                exp_sum += y[j];
-            } else {
-              exp_sum = VecType::reduce_add(vec_sum);
-              for (dim_t j = main; j < size; ++j)
-                exp_sum += y[j];
-            }
-#else
-            vectorized_unary_transform<TARGET_ISA>(x, y, size, vec_exp_func);
-            exp_sum = reduce_sum<TARGET_ISA>(y, size);
-#endif
+            auto exp_sum = (main == VecType::width) ? 0.f : VecType::reduce_add(vec_sum);
+            for (dim_t j = (main == VecType::width) ? 0 : main; j < size; ++j)
+              exp_sum += y[j];
             mul<TARGET_ISA>(static_cast<float>(1) / exp_sum, y, y, size);
           }
         }

@@ -451,7 +451,7 @@ namespace ctranslate2 {
             add<TARGET_ISA>(-x_max - std::log(exp_sum), x, y, size);
           } else {
             float exp_sum;
-#if defined(CT2_X86_BUILD) || defined(__APPLE__)
+#if defined(CT2_X86_BUILD)
             const dim_t remaining = size % VecType::width;
             const dim_t main = size - remaining;
             if (remaining != 0)  // Stored first to not read it back right after a partial store.

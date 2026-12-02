@@ -1,6 +1,6 @@
 set -eu
 uname -a
-c++ --version
+clang++ --version
 if [[ $(uname) == Linux ]]; then lscpu; else sysctl -n machdep.cpu.brand_string; fi
 mkdir -p candidate
 python3 - <<'PY'
@@ -15,8 +15,8 @@ assert n==6
 Path('candidate/neon_mathfun.h').write_text(s[:i]+"  z = vmulq_f32(x,x);\n  "+t+s[j:])
 PY
 for variant in third_party candidate; do
-  c++ -O3 -std=c++17 -pthread -fPIC -shared -fvisibility=hidden -DCT2_ARM64_BUILD -I"$variant" -Ithird_party -Iinclude -Isrc src/cpu/kernels.cc src/cpu/parallel.cc bench-fma/wrap.cc -o "$variant.so"
-  c++ -O3 -S -x c++ -I"$variant" -include neon_mathfun.h /dev/null -o "$variant.s"
+  clang++ -O3 -std=c++17 -pthread -fPIC -shared -fvisibility=hidden -DCT2_ARM64_BUILD -I"$variant" -Ithird_party -Iinclude -Isrc src/cpu/kernels.cc src/cpu/parallel.cc bench-fma/wrap.cc -o "$variant.so"
+  clang++ -O3 -S -x c++ -I"$variant" -include neon_mathfun.h /dev/null -o "$variant.s"
   sed -n '/^_*Z6exp_ps.*:/,/^[[:space:]]*ret/p' "$variant.s" | awk '$1 ~ /^(fmla|fadd|fmul)(\.|$)/ {print $1}' | sort | uniq -c
 done
 python3 bench-fma/test.py

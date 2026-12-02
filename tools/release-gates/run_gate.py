@@ -65,14 +65,28 @@ def create_conda_env(path):
     installed from there; pip then sees the pinned version as already satisfied.
     micromamba must be installed on the runner.
 
-    The cpu_generic build is used because the default cpu_mkl build loads Intel's
-    libiomp5, which segfaults next to the libomp loaded by the ctranslate2 wheel.
+    The wheel bundles its own libiomp5; see share_openmp_runtime().
     """
     pin = re.search(r"^torch==([\w.]+)", (ROOT / "requirements.txt").read_text(), re.M)
     py_version = f"{sys.version_info.major}.{sys.version_info.minor}"
     subprocess.check_call(["micromamba", "create", "-y", "-q", "-p", path,
                            "-c", "conda-forge", "--override-channels",
-                           f"python={py_version}", f"pytorch={pin.group(1)}=cpu_generic*"])
+                           f"python={py_version}", f"pytorch={pin.group(1)}=cpu_mkl*"])
+
+
+def share_openmp_runtime(py, env_path):
+    """Make the ctranslate2 wheel use the env's OpenMP runtime instead of its own.
+
+    The wheel bundles libiomp5; conda's torch loads another OpenMP runtime in the
+    same process, and two runtimes segfault when they start worker threads
+    (KMP_DUPLICATE_LIB_OK does not help). Replacing the bundled copy with the env's
+    libiomp5 leaves a single runtime. Only the installed copy is modified.
+    """
+    ct2_dir = subprocess.check_output(
+        [py, "-c", "import ctranslate2, os; print(os.path.dirname(ctranslate2.__file__))"],
+        text=True).strip()
+    shutil.copy(os.path.join(env_path, "lib", "libiomp5.dylib"),
+                os.path.join(ct2_dir, ".dylibs", "libiomp5.dylib"))
 
 
 def make_venv(path, ct2_spec):
@@ -88,6 +102,8 @@ def make_venv(path, ct2_spec):
     subprocess.check_call([py, "-m", "pip", "install", "-q", "-U", "pip"])
     subprocess.check_call([py, "-m", "pip", "install", "-q", ct2_spec,
                            "-r", str(ROOT / "requirements.txt")])
+    if is_intel_mac():
+        share_openmp_runtime(py, path)
     return py
 
 

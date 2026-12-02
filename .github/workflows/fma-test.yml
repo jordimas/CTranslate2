@@ -1,0 +1,16 @@
+name: NEON FMA experiment
+on:
+  push:
+    branches: [bench/neon-fma-2186]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash bench-fma/run.sh

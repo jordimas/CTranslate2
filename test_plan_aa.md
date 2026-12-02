@@ -52,6 +52,20 @@ For each model and compute type:
 
 Per machine and configuration: wheel SHA-256, harness SHA, raw JSON, the table above (median ratio, 95% CI, CV, position bias, drift, text agreement), and the resulting noise floor. Then re-read earlier A/B results against these floors. For example, the 1-3% speedups on EPYC and the +/-5-8% swings on the i9-9880H are expected to fall inside the noise floor, and this plan tests that.
 
+## How the benchmark is run and reported
+
+1. Start a new A/A job in https://github.com/jordimas/CTranslate2/ (push a change to `.github/aa-benchmark.json` on `aa-benchmark-plan`, which sets the wheel run ID, pairs, `limit` and `bleu_limit`). Every runner runs the same tasks.
+2. Wait for all runner jobs to finish. A failed runner does not block the report: it appears as a row with `-` in every cell.
+3. Build the report from the finished run: the `report` job of `aa-benchmark.yml` does it in CI, or locally with `python tools/release-gates/report.py --run RUN_ID --wait`.
+4. The report is printed as a table in the console (and the CI run summary) and written to `benchmark-report.html`, uploaded as the `benchmark-report` artifact.
+
+Report format:
+
+- One row per runner (`<runner> (<device>)`, for example `hp-amd (cuda)`, `ubuntu-22.04 (cpu)`).
+- One column per model: Whisper tiny, small and medium, opus-mt-en-de and Gemma 3 270M.
+- Each cell is the average time and its standard deviation (`avg ± std`) over all measurements of that model on that runner: milliseconds per audio second for Whisper and milliseconds per token for the others. Only the `default` compute type is used so precisions are not mixed.
+- The table complements, and does not replace, the per-pair noise statistics in the Metrics section.
+
 ## Maximizing reliability
 
 Goal: the most reliable comparison possible. Apply these on top of the protocol above, for A/A and for A/B alike.

@@ -31,11 +31,15 @@ elif [ "$OS" = Darwin ]; then
   CMAKE_BACKEND=(-DCMAKE_OSX_ARCHITECTURES="$ARCH" -DWITH_ACCELERATE=ON -DWITH_MKL=OFF
                  -DOPENMP_RUNTIME=NONE -DWITH_RUY=ON -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON)
 elif [ "$ARCH" = aarch64 ]; then
-  [ "${SKIP_DEPS:-0}" = 1 ] || { sudo apt-get update -qq; sudo apt-get install -y -qq libopenblas-dev; }
+  [ "${SKIP_DEPS:-0}" = 1 ] || { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq libopenblas-dev; }
   CMAKE_BACKEND=(-DWITH_MKL=OFF -DWITH_OPENBLAS=ON -DWITH_RUY=ON -DOPENMP_RUNTIME=COMP)
-else
-  [ "${SKIP_DEPS:-0}" = 1 ] || python/tools/install_mkl.sh "$MKL_VERSION"
+elif [ -d /opt/intel/oneapi/mkl ] || sudo -n true 2>/dev/null; then
+  [ "${SKIP_DEPS:-0}" = 1 ] || [ -d /opt/intel/oneapi/mkl ] || python/tools/install_mkl.sh "$MKL_VERSION"
   CMAKE_BACKEND=(-DWITH_MKL=ON -DOPENMP_RUNTIME=INTEL)
+elif [ -d "$HOME/sc/CTranslate2/.build-deps/include" ]; then
+  CMAKE_BACKEND=(-DWITH_MKL=ON -DMKL_ROOT="$HOME/sc/CTranslate2/.build-deps" -DOPENMP_RUNTIME=COMP)
+else
+  CMAKE_BACKEND=(-DWITH_MKL=OFF -DWITH_OPENBLAS=ON -DOPENMP_RUNTIME=COMP)
 fi
 
 # ---- sources: candidate = this tree, baseline = same tree with the BASE_REF kernels.cc ----

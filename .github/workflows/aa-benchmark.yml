@@ -85,6 +85,12 @@ jobs:
           run-id: ${{ steps.config.outputs.pick_up_wheel_from_runid }}
           github-token: ${{ github.token }}
 
+      - name: Collect machine info
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python -I tools/release-gates/machine_info.py | tee machine.json
+
       - name: Run A/A benchmark
         shell: bash
         env:
@@ -110,7 +116,9 @@ jobs:
         if: always()
         with:
           name: aa-${{ matrix.os }}-${{ matrix.device }}
-          path: aa-results.log
+          path: |
+            aa-results.log
+            machine.json
 
   report:
     needs: aa-benchmark

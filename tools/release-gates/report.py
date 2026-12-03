@@ -16,6 +16,7 @@ runner's mean for that model, and the column shows the mean +- std of those rati
 import argparse
 import ast
 import html
+import json
 import pathlib
 import re
 import statistics
@@ -65,6 +66,30 @@ def collect(directory):
     return rows
 
 
+def machines(directory):
+    """Return {runner: machine info dict} from each runner's machine.json."""
+    out = {}
+    for path in sorted(pathlib.Path(directory).glob("aa-*/machine.json")):
+        os_name, _, device = path.parent.name[3:].rpartition("-")
+        try:
+            out[f"{os_name} ({device})"] = json.loads(path.read_text())
+        except ValueError:
+            pass
+    return out
+
+
+MACHINE_COLUMNS = [("CPU", "cpu"), ("cores", "cores"), ("RAM (GB)", "ram_gb"), ("OS", "os"),
+                   ("arch", "arch"), ("GPU", "gpu"), ("Python", "python"),
+                   ("runner type", "environment"), ("load at start", "load_avg")]
+
+
+def machine_table(rows, info):
+    header = ["runner"] + [title for title, _ in MACHINE_COLUMNS]
+    body = [[name] + [str(info.get(name, {}).get(key) or "-") for _, key in MACHINE_COLUMNS]
+            for name in rows]
+    return header, body
+
+
 def cell(values):
     if not values:
         return "-"
@@ -97,19 +122,24 @@ def to_text(header, body):
     return "\n".join([line(header), "  ".join("-" * w for w in widths)] + [line(r) for r in body])
 
 
-def to_html(header, body, title):
+def html_table(header, body):
     head = "".join(f"<th>{html.escape(h)}</th>" for h in header)
     rows = "".join("<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in r) + "</tr>"
                    for r in body)
+    return f"<table><tr>{head}</tr>{rows}</table>"
+
+
+def to_html(header, body, title, machine=None):
     return (f"<!doctype html><meta charset=utf-8><title>{html.escape(title)}</title>"
             "<style>body{font:14px sans-serif;margin:2em}table{border-collapse:collapse}"
             "td,th{border:1px solid #ccc;padding:4px 10px;text-align:right}"
             "td:first-child,th:first-child{text-align:left}th{background:#f4f4f4}</style>"
-            f"<h1>{html.escape(title)}</h1><table><tr>{head}</tr>{rows}</table>"
+            f"<h1>{html.escape(title)}</h1>{html_table(header, body)}"
             "<p>Mean ± standard deviation of the time per unit of work over all baseline "
             "and candidate measurements (same wheel on both sides), default compute type. The last "
             "column is the mean ± std across models of each runner's time divided by the fastest "
-            "runner's time for that model.</p>")
+            "runner's time for that model.</p>"
+            + ("<h2>Runners</h2>" + html_table(*machine) if machine else ""))
 
 
 def gh(*args):
@@ -144,8 +174,11 @@ def main():
         if not rows:
             sys.exit(f"no aa-*/aa-results.log found in {directory}")
         header, body = table(rows)
+        machine = machine_table(rows, machines(directory))
         print(to_text(header, body))
-        pathlib.Path(args.output).write_text(to_html(header, body, title), encoding="utf-8")
+        print("\n" + to_text(*machine))
+        pathlib.Path(args.output).write_text(to_html(header, body, title, machine),
+                                             encoding="utf-8")
         print(f"\nwrote {args.output}")
 
 

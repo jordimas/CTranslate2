@@ -64,6 +64,7 @@ Report format:
 - One row per runner (`<runner> (<device>)`, for example `hp-amd (cuda)`, `ubuntu-22.04 (cpu)`).
 - One column per model: Whisper tiny, small and medium, opus-mt-en-de and Gemma 3 270M.
 - Each cell is the average time and its standard deviation (`avg ± std`) over all measurements of that model on that runner: milliseconds per audio second for Whisper and milliseconds per token for the others. Only the `default` compute type is used so precisions are not mixed.
+- A last column, "average across models", gives for each runner the average of its per-model averages and their standard deviation (`avg ± std`).
 - The table complements, and does not replace, the per-pair noise statistics in the Metrics section.
 
 ## Maximizing reliability

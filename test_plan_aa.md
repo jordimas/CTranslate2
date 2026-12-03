@@ -101,10 +101,20 @@ Goal: the most reliable comparison possible. Apply these on top of the protocol 
 
 ## Benchmark models and open items
 
-The A/A runs use the release gate's tasks: Whisper tiny (`whisper_wer`), `Helsinki-NLP/opus-mt-en-de` (`opus_bleu`) and `unsloth/gemma-3-270m` (`gemma_generation`, a decoder-only `ctranslate2.Generator`). The matrix named above (medium and large-v3, 60 s audio, beam 5) is not what the gate runs and is not covered.
+The A/A runs use these tasks, all through `tools/release-gates/run_gate.py --aa`:
 
-- The branch was behind `master`, so its `tasks.py` had no `gemma_generation` task and the earlier A/A data does not cover that model. The task is now part of the benchmark.
-- T5Gemma (`t5gemma_generation`) is removed from the benchmark, since the encoder-decoder `Translator` path is already covered by opus-mt. The T5Gemma prompt-count sweep (`aa-t5gemma-sweep`) is removed with it. Its result: more prompts per measurement did not reliably reduce A/A noise on `ubuntu-22.04` (3-5x noisier than `hp-amd` at every prompt count).
-- No A/A data exists yet for `gemma_generation`. Run it on every machine before using it in an A/B decision.
-- Intel macOS has produced no data: the job needs `micromamba` on the runner.
+| Model | Task | Notes |
+|---|---|---|
+| Whisper tiny | `whisper_wer` | the release gate's Whisper task |
+| Whisper medium | `whisper_medium_wer` | branch only, not in the release gate |
+| Whisper large-v3 | `whisper_large_v3_wer` | branch only, not in the release gate; slowest, may exceed the job timeout on CPU runners |
+| `Helsinki-NLP/opus-mt-en-de` | `opus_bleu` | encoder-decoder `ctranslate2.Translator` |
+| `unsloth/gemma-3-270m` | `gemma_generation` | decoder-only `ctranslate2.Generator` |
+
+Runners: ubuntu-22.04, ubuntu-22.04-arm, windows-2022, hp-amd (cpu and cuda via ROCm), mac-intel (cpu) and mac-mps (cpu and mps).
+
+Open items:
+
+- Earlier runs are not part of this plan: every result comes from a new run with the configuration above.
+- Intel macOS needs `micromamba` on the runner and has not produced data yet.
 - The harness prints only medians. Add per-pair ratios, CV, bootstrap CI of the median ratio, position bias and drift, and write raw timings to JSON.

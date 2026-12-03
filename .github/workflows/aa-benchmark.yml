@@ -45,6 +45,12 @@ jobs:
           - os: mac-intel
             device: cpu
             artifact: python-wheels-macOS-x86_64
+          - os: mac-mps
+            device: cpu
+            artifact: python-wheels-macOS-arm64
+          - os: mac-mps
+            device: mps
+            artifact: python-wheels-macOS-arm64
           - os: windows-2022
             device: cpu
             artifact: python-wheels-Windows-auto64

@@ -1,0 +1,43 @@
+name: mac-runners-health
+
+# Small health check of the self-hosted macOS runners. Pushing a change to this file starts it.
+on:
+  push:
+    branches:
+      - aa-benchmark-plan
+    paths:
+      - .github/workflows/mac-runners-health.yml
+  workflow_dispatch:
+
+jobs:
+  health:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [mac-intel, mac-mps]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Machine info
+        shell: bash
+        run: |
+          sw_vers
+          uname -m
+          df -h "$RUNNER_TEMP" | tail -1
+          python3 -I tools/release-gates/machine_info.py
+
+      - name: Python and venv
+        shell: bash
+        run: |
+          python3 --version
+          python3 -m venv "$RUNNER_TEMP/health-venv"
+          "$RUNNER_TEMP/health-venv/bin/python" -m pip --version
+
+      - name: micromamba (needed on Intel macOS)
+        if: matrix.os == 'mac-intel'
+        shell: bash
+        run: micromamba --version

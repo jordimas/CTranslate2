@@ -30,6 +30,7 @@ jobs:
           - os: ubuntu-22.04-arm
           - os: ubuntu-24.04-arm
           - os: macos-15
+          - os: mac-mps
           - os: macos-15-intel
           - os: mac-intel
 

@@ -22,7 +22,8 @@ def cpu_model():
         for line in open("/proc/cpuinfo"):
             if line.startswith(("model name", "Model name")):
                 return line.split(":", 1)[1].strip()
-        return run("lscpu").split("Model name:")[-1].split("\n")[0].strip()
+        match = re.search(r"Model name:\s*(.+)", run("lscpu"))
+        return match[1].strip() if match else None
     if sys.platform == "darwin":
         return run("sysctl", "-n", "machdep.cpu.brand_string")
     if sys.platform == "win32":
@@ -44,7 +45,7 @@ def ram_gb():
         class Status(ctypes.Structure):
             _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong),
                         ("total", ctypes.c_ulonglong)] + [(f"f{i}", ctypes.c_ulonglong)
-                                                          for i in range(5)]
+                                                          for i in range(6)]
         status = Status(ctypes.sizeof(Status))
         ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
         return round(status.total / 1024 ** 3, 1)

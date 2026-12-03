@@ -173,3 +173,26 @@ Noticing that in `master`'s `reduce_sum` (`vectorized_map_reduce_all`), `count =
    - In the 3-pass fused loop inside `softmax` (no `-ffast-math`):
      - GCC is forbidden from reassociating `vec_sum = VecType::add(vec_sum, e)` across iterations (strict IEEE floating-point addition order), creating a single loop-carried `fadd` dependency chain every 4 floats and preventing GCC from unrolling/pipelining across iterations.
 
+
+---
+
+## 9. Resolving the Linux ARM NEON Regression via `static` in `third_party/neon_mathfun.h` + PR #2186 (`vrndmq_f32`)
+
+### Root Cause Confirmed in Disassembly (`base.asm` vs `no_plt`):
+- In `third_party/neon_mathfun.h`, all 5 functions (`log_ps`, `exp_ps`, `sincos_ps`, `sin_ps`, `cos_ps`) lacked `static` (unlike `avx_mathfun.h` and `avx512_mathfun.h` where all 5 are `static inline`).
+- When compiling `libctranslate2.so` with `-fPIC` on Linux ELF (`ubuntu-22.04-arm`, `ubuntu-24.04-arm`), GCC treated `exp_ps` as an interposable global symbol and emitted a dynamic PLT call (`bl exp_ps@plt`) on every 4 floats, spilling and reloading `vec_sum` to the stack (`str/ldr q1, [sp, #16]`) every iteration.
+- Marking `log_ps`, `exp_ps`, `sincos_ps` as `static` and `sin_ps`, `cos_ps` as `static inline` (+ PR #2186 `vrndmq_f32`) eliminated the PLT call and stack spills.
+
+### Verified CI `benchmark_ops` Results (Run `47051864802`, Commit `d119e58cd`):
+
+| `benchmark_ops` case | `ubuntu-22.04-arm` | `ubuntu-24.04-arm` | `mac-mps` (Apple M4 Pro) | `macos-15` (Apple M1) | `ubuntu-22.04` (Xeon 8370C) | `ubuntu-24.04` (Xeon 6975P-C) |
+|---|---|---|---|---|---|---|
+| `softmax` (100x512) | **1.16x** | **1.15x** | **1.28x** | **1.31x** | **1.08x** | **1.00x** |
+| `masked_softmax` | **1.14x** | **1.16x** | **1.05x** | **1.13x** | **1.04x** | **1.06x** |
+| `softmax 65536x64` | **1.13x** | **1.13x** | **1.13x** | **1.11x** | 0.97x | 0.96x |
+| `softmax 33026x127` | **1.12x** | **1.13x** | **1.23x** | **1.01x** | **1.04x** | **1.01x** |
+| `softmax 8192x512` | **1.14x** | **1.07x** | **1.27x** | **1.18x** | **1.03x** | 0.99x |
+| `softmax 4194x1000` | **1.10x** | **1.13x** | **1.29x** | **1.43x** | **1.07x** | **1.04x** |
+| `softmax 1024x4096` | **1.17x** | **1.14x** | **1.31x** | **1.25x** | **1.08x** | **1.07x** |
+| `softmax 131x32000` | **1.19x** | **1.17x** | **1.35x** | **1.23x** | **1.14x** | **1.07x** |
+| `softmax 27x151936` | **1.17x** | **1.16x** | **1.33x** | **1.38x** | **1.11x** | **1.06x** |

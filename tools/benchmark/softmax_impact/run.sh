@@ -96,8 +96,3 @@ PY
   echo; cat "$OUT/bench.md"
 } >"$SUMMARY"
 cat "$SUMMARY"
-
-# ---- ARM / NEON Instability & Contributor Analysis ----
-if [ "$ARCH" = aarch64 ] || [ "$ARCH" = arm64 ]; then
-  python3 "$ROOT/tools/benchmark/softmax_impact/arm_instability.py"
-fi

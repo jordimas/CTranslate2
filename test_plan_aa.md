@@ -62,7 +62,7 @@ Per machine and configuration: wheel SHA-256, harness SHA, raw JSON, the table a
 Report format:
 
 - One row per runner (`<runner> (<device>)`, for example `hp-amd (cuda)`, `ubuntu-22.04 (cpu)`).
-- One column per model: Whisper tiny, medium and large-v3 (in that order), opus-mt-en-de and Gemma 3 270M.
+- One column per model: Whisper tiny and medium (in that order), opus-mt-en-de and Gemma 3 270M.
 - Each cell is the average time and its standard deviation (`avg ± std`) over all measurements of that model on that runner: milliseconds per audio second for Whisper and milliseconds per token for the others. Only the `default` compute type is used so precisions are not mixed.
 - A last column, "average across models", is normalised because the models use different units: each cell is divided by the fastest runner's average for that model, and the column gives the mean and standard deviation (`avg ± std`) of those ratios per runner. 1.00 means fastest on every model.
 - A second table below the first (console and `benchmark-report.html`) describes each runner: name, CPU model, logical cores, RAM, operating system, architecture, GPU, Python version, runner type (hosted or self-hosted) and the load average when the job started. Each job collects it with `tools/release-gates/machine_info.py` into `machine.json`, uploaded with its log. A runner without that file shows `-`.
@@ -106,8 +106,7 @@ The A/A runs use these tasks, all through `tools/release-gates/run_gate.py --aa`
 | Model | Task | Notes |
 |---|---|---|
 | Whisper tiny | `whisper_wer` | the release gate's Whisper task |
-| Whisper medium | `whisper_medium_wer` | branch only, not in the release gate |
-| Whisper large-v3 | `whisper_large_v3_wer` | branch only, not in the release gate; slowest, may exceed the job timeout on CPU runners |
+| Whisper medium | `whisper_medium_wer` | branch only, not in the release gate; the slowest task |
 | `Helsinki-NLP/opus-mt-en-de` | `opus_bleu` | encoder-decoder `ctranslate2.Translator` |
 | `unsloth/gemma-3-270m` | `gemma_generation` | decoder-only `ctranslate2.Generator` |
 

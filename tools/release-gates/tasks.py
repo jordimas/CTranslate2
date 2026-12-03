@@ -34,8 +34,7 @@ def _load_librispeech(limit):
     return out
 
 
-WHISPER_SIZES = {"whisper_wer": "tiny", "whisper_medium_wer": "medium",
-                 "whisper_large_v3_wer": "large-v3"}
+WHISPER_SIZES = {"whisper_wer": "tiny", "whisper_medium_wer": "medium"}
 
 
 def load_task_model(task, device, compute_type, model_dir=None):

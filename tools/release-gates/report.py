@@ -31,7 +31,6 @@ COMPUTE = re.compile(r"\[gate\] (\w+): compute_type=(\w+)")
 MODELS = {
     "whisper_wer": "whisper tiny",
     "whisper_medium_wer": "whisper medium",
-    "whisper_large_v3_wer": "whisper large-v3",
     "opus_bleu": "opus-mt-en-de",
     "gemma_generation": "gemma-3-270m",
 }

@@ -40,10 +40,6 @@ RULES = {
         "wer":         (0.01,  False, False),
         "rtf_inverse": (0.10,  True,  True),
     },
-    "whisper_large_v3_wer": {
-        "wer":         (0.01,  False, False),
-        "rtf_inverse": (0.10,  True,  True),
-    },
     "gemma_generation": {
         "tokens_per_sec": (0.10, True, True),
     },

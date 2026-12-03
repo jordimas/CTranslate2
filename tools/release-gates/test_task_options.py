@@ -36,7 +36,7 @@ class TaskOptionsTest(unittest.TestCase):
             self.assertEqual(exited.exception.code, 0)
             self.assertEqual({call.args[2]: call.args[3] for call in evaluate.call_args_list},
                              {"whisper_wer": limit, "opus_bleu": 13,
-                              "whisper_medium_wer": limit, "whisper_large_v3_wer": limit,
+                              "whisper_medium_wer": limit,
                               "gemma_generation": limit})
 
 

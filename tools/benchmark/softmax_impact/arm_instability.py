@@ -217,7 +217,7 @@ def main():
     harness_path = work / "harness.cc"
     harness_path.write_text(HARNESS_CC)
 
-    math_orig = (ROOT / "third_party/neon_mathfun.h").read_text()
+    math_orig = subprocess.check_output(["git", "show", f"{os.environ.get('BASE_REF', 'origin/master')}:third_party/neon_mathfun.h"], text=True, cwd=ROOT)
 
     if ARCH in ("aarch64", "arm64"):
         isa_flags = ["-DCT2_ARM64_BUILD", "-DUSE_NEON"]
@@ -247,23 +247,25 @@ def main():
     build_bin("pic", ["-fPIC", "-fno-inline-functions"])
     build_bin("pic_o3", ["-fPIC"])
 
-    # 2. static exp_ps (eliminates PLT interposition under -fPIC)
-    math_static = re.sub(r"^(v4sf|void) ((?:exp|log|sin|cos|sincos)_ps\()", r"static \1 \2", math_orig, flags=re.M)
+    # 2. static on all 5 functions in neon_mathfun.h (eliminates PLT interposition under -fPIC)
+    math_static = re.sub(r"^(v4sf|void) ((?:exp|log|sincos)_ps\()", r"static \1 \2", math_orig, flags=re.M)
+    math_static = re.sub(r"^(v4sf) ((?:sin|cos)_ps\()", r"static inline \1 \2", math_static, flags=re.M)
     build_bin("no_plt", ["-fPIC"], math_text=math_static)
 
+    # 2b. static inline on all 5 functions in neon_mathfun.h
+    math_static_inline = re.sub(r"^(v4sf|void) ((?:exp|log|sin|cos|sincos)_ps\()", r"static inline \1 \2", math_orig, flags=re.M)
+    build_bin("static_inline", ["-fPIC"], math_text=math_static_inline)
+
     # 3. PR #2186 vrndmq_f32 + static
-    if "#if defined(__ARM_FEATURE_DIRECTED_ROUNDING)" not in math_static:
-        a = math_static.index("  tmp = vcvtq_f32_s32(vcvtq_s32_f32(fx));")
-        b = math_static.index("  tmp = vmulq_f32(fx, vdupq_n_f32(c_cephes_exp_C1));", a)
-        math_vrndm = (
-            math_static[:a]
-            + "#if defined(__ARM_FEATURE_DIRECTED_ROUNDING)\n  fx = vrndmq_f32(fx);\n#else\n"
-            + math_static[a:b]
-            + "#endif\n"
-            + math_static[b:]
-        )
-    else:
-        math_vrndm = math_static
+    a = math_static.index("  tmp = vcvtq_f32_s32(vcvtq_s32_f32(fx));")
+    b = math_static.index("  tmp = vmulq_f32(fx, vdupq_n_f32(c_cephes_exp_C1));", a)
+    math_vrndm = (
+        math_static[:a]
+        + "#if defined(__ARM_FEATURE_DIRECTED_ROUNDING)\n  fx = vrndmq_f32(fx);\n#else\n"
+        + math_static[a:b]
+        + "#endif\n"
+        + math_static[b:]
+    )
     build_bin("vrndm", ["-fPIC"], math_text=math_vrndm)
 
     # 4. Loop/Function alignment (64B)
@@ -360,9 +362,10 @@ def main():
         ("1b. `fused` 3-pass (`-fPIC`, PLT call)", variants["pic"], "fused"),
         ("2a. `master` 4-pass (`-fPIC -O3`)", variants["pic_o3"], "master"),
         ("2b. `fused` 3-pass (`-fPIC -O3`)", variants["pic_o3"], "fused"),
-        ("3. `master` 4-pass (`static exp_ps`, no PLT)", variants["no_plt"], "master"),
-        ("4. `fused` 3-pass (`static exp_ps`, no PLT)", variants["no_plt"], "fused"),
-        ("5. `fused` 3-pass + PR #2186 `vrndmq_f32`", variants["vrndm"], "fused"),
+        ("3. `master` 4-pass (`static` neon_mathfun, no PLT)", variants["no_plt"], "master"),
+        ("4a. `fused` 3-pass (`static` neon_mathfun, no PLT)", variants["no_plt"], "fused"),
+        ("4b. `fused` 3-pass (`static inline` neon_mathfun)", variants["static_inline"], "fused"),
+        ("5. `fused` 3-pass + `static` + PR #2186 `vrndmq_f32`", variants["vrndm"], "fused"),
         ("6. `fused` 3-pass + 64B loop alignment", variants["align64"], "fused"),
         ("7. `fused` 3-pass + 2x accumulator unroll + `vrndmq_f32`", variants["vrndm"], "unroll2"),
     ]

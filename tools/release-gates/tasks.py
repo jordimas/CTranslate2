@@ -100,6 +100,12 @@ def convert_gemma_generation(out_dir):
         out_dir, force=True, quantization="float32")
 
 
+def convert_gemma_generation(out_dir):
+    from ctranslate2.converters.transformers import TransformersConverter
+    TransformersConverter(GEMMA_MODEL, revision=GEMMA_REVISION).convert(
+        out_dir, force=True, quantization="float32")
+
+
 def run_opus_bleu(limit=500, device="cpu", *, model_dir, compute_type="default"):
     import sacrebleu
     import transformers
@@ -126,6 +132,28 @@ def run_opus_bleu(limit=500, device="cpu", *, model_dir, compute_type="default")
     return {"bleu": sacrebleu.corpus_bleu(hyps, refs).score,
             "tokens_per_sec": total_tokens / elapsed,
             "compute_type": translator.compute_type}
+
+
+def run_gemma_generation(limit=50, device="cpu", *, model_dir, compute_type="default"):
+    import transformers
+    from datasets import load_dataset
+
+    samples = load_dataset("rajpurkar/squad", split="validation",
+                           revision=SQUAD_REVISION).shuffle(seed=42)[:limit]
+    prompts = [f"Context: {context} Question: {question} Answer:"
+               for context, question in zip(samples["context"], samples["question"])]
+    if not prompts:
+        raise ValueError("Generation requires at least one prompt")
+    tokenizer = transformers.AutoTokenizer.from_pretrained(GEMMA_MODEL, revision=GEMMA_REVISION)
+    inputs = [tokenizer.convert_ids_to_tokens(tokenizer.encode(p, truncation=True, max_length=512))
+              for p in prompts]
+    generator = load_task_model("gemma_generation", device, compute_type, model_dir)
+    results, elapsed = run_and_measure(
+        # Throughput includes prompt tokens because generate_batch returns them by default.
+        generator.generate_batch, inputs, warmup_size=8,
+        sampling_topk=1, max_batch_size=8)
+    return {"tokens_per_sec": sum(len(r.sequences[0]) for r in results) / elapsed,
+            "compute_type": generator.compute_type}
 
 
 def run_gemma_generation(limit=50, device="cpu", *, model_dir, compute_type="default"):

@@ -4,6 +4,9 @@ Each cell is the mean +- standard deviation of the time per unit of work over ev
 measurement of that model (baseline and candidate run the same wheel in an A/A test):
 milliseconds per audio second for Whisper and milliseconds per token for the others.
 Only the `default` compute type is used so different precisions are not mixed.
+The last column averages across models: each model's mean is divided by the fastest
+runner's mean for that model, and the column shows the mean +- std of those ratios
+(1.00 = fastest on every model), since the models use different units.
 
   python report.py DIR               # DIR holds one aa-<os>-<device>/aa-results.log per runner
   python report.py --run RUN_ID      # download the artifacts of a workflow run first
@@ -68,10 +71,23 @@ def cell(values):
     return f"{statistics.mean(values):.2f} ± {statistics.pstdev(values):.2f}"
 
 
+def relative(rows, tasks):
+    """Per runner: mean +- std of (model mean / fastest runner's mean for that model)."""
+    fastest = {t: min(statistics.mean(r[t]) for r in rows.values() if t in r) for t in tasks}
+    out = {}
+    for name, r in rows.items():
+        ratios = [statistics.mean(r[t]) / fastest[t] for t in tasks if t in r]
+        out[name] = (f"{statistics.mean(ratios):.2f} ± {statistics.pstdev(ratios):.2f}"
+                     if ratios else "-")
+    return out
+
+
 def table(rows):
     tasks = [t for t in MODELS if any(t in r for r in rows.values())]
-    header = ["runner"] + [f"{MODELS[t]} ({unit(t)})" for t in tasks]
-    body = [[name] + [cell(r.get(t)) for t in tasks] for name, r in rows.items()]
+    rel = relative(rows, tasks)
+    header = (["runner"] + [f"{MODELS[t]} ({unit(t)})" for t in tasks]
+              + ["average across models (x fastest)"])
+    body = [[name] + [cell(r.get(t)) for t in tasks] + [rel[name]] for name, r in rows.items()]
     return header, body
 
 
@@ -91,7 +107,9 @@ def to_html(header, body, title):
             "td:first-child,th:first-child{text-align:left}th{background:#f4f4f4}</style>"
             f"<h1>{html.escape(title)}</h1><table><tr>{head}</tr>{rows}</table>"
             "<p>Mean ± standard deviation of the time per unit of work over all baseline "
-            "and candidate measurements (same wheel on both sides), default compute type.</p>")
+            "and candidate measurements (same wheel on both sides), default compute type. The last "
+            "column is the mean ± std across models of each runner's time divided by the fastest "
+            "runner's time for that model.</p>")
 
 
 def gh(*args):

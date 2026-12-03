@@ -62,7 +62,7 @@ Per machine and configuration: wheel SHA-256, harness SHA, raw JSON, the table a
 Report format:
 
 - One row per runner (`<runner> (<device>)`, for example `hp-amd (cuda)`, `ubuntu-22.04 (cpu)`).
-- One column per model: Whisper tiny, small and medium, opus-mt-en-de and Gemma 3 270M.
+- One column per model: Whisper tiny, medium and large-v3 (in that order), opus-mt-en-de and Gemma 3 270M.
 - Each cell is the average time and its standard deviation (`avg ± std`) over all measurements of that model on that runner: milliseconds per audio second for Whisper and milliseconds per token for the others. Only the `default` compute type is used so precisions are not mixed.
 - A last column, "average across models", is normalised because the models use different units: each cell is divided by the fastest runner's average for that model, and the column gives the mean and standard deviation (`avg ± std`) of those ratios per runner. 1.00 means fastest on every model.
 - The table complements, and does not replace, the per-pair noise statistics in the Metrics section.

@@ -59,6 +59,8 @@ Per machine and configuration: wheel SHA-256, harness SHA, raw JSON, the table a
 3. Build the report from the finished run: the `report` job of `aa-benchmark.yml` does it in CI, or locally with `python tools/release-gates/report.py --run RUN_ID --wait`.
 4. The report is printed as a table in the console (and the CI run summary) and written to `benchmark-report.html`, uploaded as the `benchmark-report` artifact.
 
+Every run is an "A/A benchmark" identified by its date and time (UTC), for example `A/A benchmark 2026-12-03 14:20`. Use this as the title of the run and of its report. Runs are additive: each run adds samples to the same dataset, so results accumulate across days and times instead of replacing each other. The report for a runner combines the measurements of all its runs, which gives more samples per cell and shows the spread between sessions, and it lists the runs it includes (date, time, run ID, commit, wheel run ID). Runs are combined only when they use the same tasks, settings (pairs, `limit`, `bleu_limit`), wheel and harness commit; otherwise they are reported separately.
+
 Report format:
 
 - One row per runner (`<runner> (<device>)`, for example `hp-amd (cuda)`, `ubuntu-22.04 (cpu)`).

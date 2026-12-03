@@ -57,7 +57,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # setup-python hardcodes /Users/runner and needs sudo on macOS, so it cannot
+      # run on the self-hosted mac-mps runner, which provides its own Python 3.12.
       - uses: actions/setup-python@v6
+        if: matrix.os != 'mac-mps'
         with:
           python-version: "3.12"
 

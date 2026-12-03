@@ -30,7 +30,6 @@ MEASURED = re.compile(r"\[gate\] (\w+): (?:baseline|candidate) measurements=(\[.
 COMPUTE = re.compile(r"\[gate\] (\w+): compute_type=(\w+)")
 MODELS = {
     "whisper_wer": "whisper tiny",
-    "whisper_medium_wer": "whisper medium",
     "opus_bleu": "opus-mt-en-de",
     "gemma_generation": "gemma-3-270m",
 }
@@ -110,7 +109,7 @@ def table(rows):
     tasks = [t for t in MODELS if any(t in r for r in rows.values())]
     rel = relative(rows, tasks)
     header = (["runner"] + [f"{MODELS[t]} ({unit(t)})" for t in tasks]
-              + ["average across models (x fastest)"])
+              + ["average ± std"])
     body = [[name] + [cell(r.get(t)) for t in tasks] + [rel[name]] for name, r in rows.items()]
     return header, body
 

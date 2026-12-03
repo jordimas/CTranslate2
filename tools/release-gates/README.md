@@ -7,7 +7,6 @@ regressions. Tasks and thresholds are defined in `tasks.py` and `run_gate.py`.
 | --- | --- | --- |
 | Whisper tiny | 20 LibriSpeech dummy clean samples | WER increase >0.01 (1 percentage point) |
 | opus-mt-en-de | 500 WMT14 sentences | BLEU decrease >1 point |
-| Whisper medium | same samples as Whisper tiny | same as Whisper tiny |
 | Gemma 3 270M | 20 SQuAD prompts | Throughput only |
 | All tasks | Median throughput | Confirmed drop >10% |
 

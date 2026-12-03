@@ -25,7 +25,7 @@ Implementation: `run_gate.py --aa` uses the candidate wheel as the baseline too 
 1. Pick one wheel and one machine. Record the wheel SHA-256, harness SHA, CPU model, OS, load average, and power/thermal state.
 2. Put exactly one CPython 3.12 wheel in `candidate-wheels/` and run `python tools/release-gates/run_gate.py --aa --candidate-wheel-pattern "candidate-wheels/*.whl" --pairs 12`.
 3. Use many more pairs than the A/B run. Four pairs cannot estimate noise. Use at least 12 pairs per model and compute type (`--runs 12`), and 20 where the time allows. Keep the alternating order A1/A2, A2/A1, ...
-4. Cover the same matrix: medium and large-v3, `float32` and `int8_float32`, 60 s audio, beam 5, temperature 0.
+4. Cover the same matrix as the release gate: Whisper tiny, opus-mt-en-de and Gemma 3 270M, with the `default` and `auto` compute types.
 5. Repeat the whole A/A on three occasions: back to back, after a reboot, and at a different time of day. This separates within-run noise from between-session drift.
 6. Repeat on each machine (M4 Pro, Ryzen AI Max+ 395, i9-9880H, EPYC 7B13, CI runners). The i9-9880H showed the largest spread, so run it first.
 
@@ -62,9 +62,9 @@ Per machine and configuration: wheel SHA-256, harness SHA, raw JSON, the table a
 Report format:
 
 - One row per runner (`<runner> (<device>)`, for example `hp-amd (cuda)`, `ubuntu-22.04 (cpu)`).
-- One column per model: Whisper tiny and medium (in that order), opus-mt-en-de and Gemma 3 270M.
+- One column per model: Whisper tiny, opus-mt-en-de and Gemma 3 270M.
 - Each cell is the average time and its standard deviation (`avg ± std`) over all measurements of that model on that runner: milliseconds per audio second for Whisper and milliseconds per token for the others. Only the `default` compute type is used so precisions are not mixed.
-- A last column, "average across models", is normalised because the models use different units: each cell is divided by the fastest runner's average for that model, and the column gives the mean and standard deviation (`avg ± std`) of those ratios per runner. 1.00 means fastest on every model.
+- A last column, "average ± std", is normalised because the models use different units: each cell is divided by the fastest runner's average for that model, and the column gives the mean and standard deviation (`avg ± std`) of those ratios per runner. 1.00 means fastest on every model.
 - A second table below the first (console and `benchmark-report.html`) describes each runner: name, CPU model, logical cores, RAM, operating system, architecture, GPU, Python version, runner type (hosted or self-hosted) and the load average when the job started. Each job collects it with `tools/release-gates/machine_info.py` into `machine.json`, uploaded with its log. A runner without that file shows `-`.
 - The table complements, and does not replace, the per-pair noise statistics in the Metrics section.
 
@@ -106,7 +106,6 @@ The A/A runs use these tasks, all through `tools/release-gates/run_gate.py --aa`
 | Model | Task | Notes |
 |---|---|---|
 | Whisper tiny | `whisper_wer` | the release gate's Whisper task |
-| Whisper medium | `whisper_medium_wer` | branch only, not in the release gate; the slowest task |
 | `Helsinki-NLP/opus-mt-en-de` | `opus_bleu` | encoder-decoder `ctranslate2.Translator` |
 | `unsloth/gemma-3-270m` | `gemma_generation` | decoder-only `ctranslate2.Generator` |
 

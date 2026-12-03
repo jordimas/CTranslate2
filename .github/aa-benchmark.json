@@ -1,1 +1,1 @@
-{"pick_up_wheel_from_runid": "46122443775", "runs": "5", "limit": "20", "bleu_limit": "500", "description": "A/A run: Whisper tiny, medium, large-v3, opus-mt, Gemma 270M on all runners incl. mac-mps"}
+{"pick_up_wheel_from_runid": "46122443775", "runs": "5", "limit": "20", "bleu_limit": "500", "description": "A/A run: Whisper tiny, opus-mt, Gemma 270M on all runners"}

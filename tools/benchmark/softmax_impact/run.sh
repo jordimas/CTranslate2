@@ -48,7 +48,6 @@ BASE=$OUT/src-baseline
 rm -rf "$BASE"; mkdir -p "$BASE"
 tar -C "$ROOT" --exclude=./.git --exclude=./softmax-impact --exclude='./build*' --exclude=./install -cf - . | tar -C "$BASE" -xf -
 git show "$BASE_REF:src/cpu/kernels.cc" > "$BASE/src/cpu/kernels.cc"
-git show "$BASE_REF:third_party/neon_mathfun.h" > "$BASE/third_party/neon_mathfun.h"
 if cmp -s "$BASE/src/cpu/kernels.cc" "$CAND/src/cpu/kernels.cc"; then
   log "baseline and candidate kernels.cc are identical (BASE_REF=$BASE_REF)"; fi
 

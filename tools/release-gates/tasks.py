@@ -211,5 +211,12 @@ if __name__ == "__main__":
         kw = {"device": a.device, "compute_type": a.compute_type, "limit": a.limit or None}
         if a.model_dir is not None and a.task in CONVERTERS:
             kw["model_dir"] = a.model_dir
-        json.dump(TASKS[a.task](**kw), sys.stdout)
+        result = TASKS[a.task](**kw)
+        try:
+            import resource
+            rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            result["peak_rss_mb"] = rss / (1 << 20 if sys.platform == "darwin" else 1 << 10)
+        except ImportError:  # Windows
+            pass
+        json.dump(result, sys.stdout)
         sys.stdout.write("\n")

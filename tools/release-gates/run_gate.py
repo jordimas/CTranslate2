@@ -42,6 +42,12 @@ RULES = {
 }
 
 
+# Reported next to the judged metrics but never fail the gate (lower is better).
+INFO_METRICS = ("peak_rss_mb",)
+SUMMARY_ROWS = []  # (task, compute_type, metric, baseline median, candidate median)
+# Extra environment variables per venv python, set with --baseline-env / --candidate-env.
+EXTRA_ENV = {}
+
 MetricResult = namedtuple("MetricResult", "baseline candidate failed performance")
 
 MEASUREMENT_PAIRS = 3
@@ -83,7 +89,7 @@ def call_worker(py, args, model_dir=None):
         cmd += ["--model-dir", model_dir]
     env = dict(os.environ, OMP_NUM_THREADS="2", MKL_NUM_THREADS="2",
                OPENBLAS_NUM_THREADS="2", VECLIB_MAXIMUM_THREADS="2",
-               TOKENIZERS_PARALLELISM="false")
+               TOKENIZERS_PARALLELISM="false", **EXTRA_ENV.get(py, {}))
     out = subprocess.check_output(cmd, env=env).decode()
     return json.loads([l for l in out.splitlines() if l.strip()][-1])
 
@@ -161,11 +167,47 @@ def measure_round(base_py, cand_py, task, limit, device, model_dirs, confirmatio
         print(f"[gate] {task}: {label} measurements={results}")
     results = judge(task, medians["baseline"], medians["candidate"])
     for metric, result in results.items():
+        SUMMARY_ROWS.append((task, compute_type, metric, result.baseline, result.candidate))
         print(f"  {task}.{metric} median: {result.baseline:.4f} -> {result.candidate:.4f} "
               f"({result.candidate - result.baseline:+.4f}) {'FAIL' if result.failed else 'ok'}")
+    for metric in INFO_METRICS:
+        values = {label: [r[metric] for r in samples[label] if isinstance(r.get(metric), (int, float))]
+                  for label in samples}
+        if values["baseline"] and values["candidate"]:
+            base_med = statistics.median(values["baseline"])
+            cand_med = statistics.median(values["candidate"])
+            SUMMARY_ROWS.append((task, compute_type, metric, base_med, cand_med))
+            print(f"  {task}.{metric} median (informational): {base_med:.2f} -> {cand_med:.2f}")
     performance_failures = {metric for metric, result in results.items()
                             if result.performance and result.failed}
     return quality_failed, performance_failures
+
+
+def parse_env(items):
+    env = {}
+    for item in items or []:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {item!r}")
+        env[key] = value
+    return env
+
+
+def write_step_summary(baseline, candidate):
+    """Print all medians as markdown and append them to the GitHub step summary."""
+    lines = [f"### Release gate: {os.path.basename(str(candidate))}", "",
+             f"Baseline: `{baseline}`  ", f"Candidate: `{candidate}`", "",
+             "| Task | Compute | Metric | Baseline | Candidate | Change |",
+             "| --- | --- | --- | ---: | ---: | ---: |"]
+    for task, compute, metric, base, cand in SUMMARY_ROWS:
+        change = f"{(cand / base - 1) * 100:+.1f}%" if base else "n/a"
+        lines.append(f"| {task} | {compute} | {metric} | {base:.3f} | {cand:.3f} | {change} |")
+    text = "\n".join(lines) + "\n"
+    print(text)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text)
 
 
 def evaluate_task(base_py, cand_py, task, limit, device, model_dirs, compute_type="default"):
@@ -189,6 +231,12 @@ def main():
                    help="pip spec or wheel path (defaults to PyPI = self-test)")
     candidate.add_argument("--candidate-wheel-pattern",
                            help="glob matching exactly one candidate wheel")
+    p.add_argument("--baseline-wheel",
+                   help="pip spec or wheel path for the baseline (default: latest PyPI release)")
+    p.add_argument("--baseline-env", action="append", metavar="KEY=VALUE",
+                   help="environment variable set only for baseline runs (repeatable)")
+    p.add_argument("--candidate-env", action="append", metavar="KEY=VALUE",
+                   help="environment variable set only for candidate runs (repeatable)")
     p.add_argument("--limit", type=int, default=50, help="0 = full task set")
     p.add_argument("--bleu-limit", type=int, default=500,
                    help="number of translation sentences (default: 500; overrides --limit)")
@@ -202,7 +250,7 @@ def main():
             p.error(f"Expected exactly one candidate wheel, found {len(wheels)}: {wheels}")
         args.candidate_wheel = str(pathlib.Path(wheels[0]).resolve())
 
-    baseline_spec = f"ctranslate2=={latest_version()}"
+    baseline_spec = args.baseline_wheel or f"ctranslate2=={latest_version()}"
     print(f"[gate] baseline={baseline_spec} candidate={args.candidate_wheel}")
 
     with tempfile.TemporaryDirectory(prefix="release-gate-") as tmp:
@@ -210,6 +258,10 @@ def main():
         base_py = make_venv(os.path.join(tmp, "baseline"), baseline_spec)
         print("[gate] creating candidate venv")
         cand_py = make_venv(os.path.join(tmp, "candidate"), args.candidate_wheel)
+
+        EXTRA_ENV[base_py] = parse_env(args.baseline_env)
+        EXTRA_ENV[cand_py] = parse_env(args.candidate_env)
+        print(f"[gate] baseline env={EXTRA_ENV[base_py]} candidate env={EXTRA_ENV[cand_py]}")
 
         model_dirs = {
             "baseline": convert_models(base_py, os.path.join(tmp, "baseline-models")),
@@ -224,6 +276,7 @@ def main():
                 failed |= evaluate_task(base_py, cand_py, task, task_limit,
                                         args.device, model_dirs, compute_type=compute_type)
 
+    write_step_summary(baseline_spec, args.candidate_wheel)
     sys.exit(1 if failed else 0)
 
 

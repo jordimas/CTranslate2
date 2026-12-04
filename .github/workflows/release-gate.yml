@@ -61,4 +61,7 @@ jobs:
         run: >-
           python tools/release-gates/run_gate.py
           --candidate-wheel-pattern "candidate-wheels/$CANDIDATE_WHEEL_PATTERN"
+          --baseline-wheel "$(ls candidate-wheels/$CANDIDATE_WHEEL_PATTERN)"
+          --baseline-env CT2_CPU_ALLOCATOR_CACHE_MB=0
+          --candidate-env CT2_CPU_ALLOCATOR_CACHE_MB=1024
           --limit 20 --bleu-limit 500 --device ${{ matrix.device }}

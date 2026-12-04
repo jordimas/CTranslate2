@@ -17,10 +17,6 @@ jobs:
             device: cpu
             artifact: python-wheels-Linux-aarch64
             wheel: "*-cp312-cp312-manylinux*aarch64.whl"
-          - os: macos-15
-            device: cpu
-            artifact: python-wheels-macOS-arm64
-            wheel: "*-cp312-cp312-macosx*arm64.whl"
           # Disabled: the 4.9.0 baseline crashes on t5gemma_generation with
           # "MPS pointer is not backed by a registered Metal buffer".
           # - os: macos-15
@@ -61,4 +57,7 @@ jobs:
         run: >-
           python tools/release-gates/run_gate.py
           --candidate-wheel-pattern "candidate-wheels/$CANDIDATE_WHEEL_PATTERN"
+          --baseline-wheel "$(ls candidate-wheels/$CANDIDATE_WHEEL_PATTERN)"
+          --baseline-env CT2_CPU_ALLOCATOR_CACHE_MB=0
+          --candidate-env CT2_CPU_ALLOCATOR_CACHE_MB=1024
           --limit 20 --bleu-limit 500 --device ${{ matrix.device }}

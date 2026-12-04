@@ -6,13 +6,11 @@
 #  include <cstdlib>
 #endif
 
-#ifdef __APPLE__
-#  include <mutex>
-#  include <unordered_map>
-#  include <vector>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
 
-#  include "env.h"
-#endif
+#include "env.h"
 
 #ifdef CT2_WITH_MKL
 #  include <mkl.h>
@@ -81,7 +79,6 @@ namespace ctranslate2 {
     };
 #endif
 
-#ifdef __APPLE__
     // Keeps freed large blocks for reuse: returning them to the system on every free and
     // faulting the pages back in on the next allocation is expensive for the many
     // temporary tensors of a decoding step. The block size is stored in a header.
@@ -156,7 +153,6 @@ namespace ctranslate2 {
       std::unordered_map<size_t, std::vector<void*>> _free_blocks;
       size_t _cached_bytes = 0;
     };
-#endif
 
   }
 
@@ -168,15 +164,19 @@ namespace ctranslate2 {
 #else
     static cpu::AlignedAllocator base_allocator(alignment);
 #endif
+    // CT2_CPU_ALLOCATOR_CACHE_MB: maximum size of the cache of freed blocks in MB.
+    // 0 disables the cache and uses the base allocator directly. The default is 1024 on macOS,
+    // where freed large blocks are returned to the OS, and 0 (opt-in) on other platforms.
 #ifdef __APPLE__
-    // CT2_CPU_ALLOCATOR_CACHE_MB: maximum size of the cache of freed blocks (0 to disable).
-    static cpu::CachingAllocator allocator(
-      base_allocator,
-      static_cast<size_t>(read_int_from_env("CT2_CPU_ALLOCATOR_CACHE_MB", 1024)) << 20);
-    return allocator;
+    constexpr int default_cache_mb = 1024;
 #else
-    return base_allocator;
+    constexpr int default_cache_mb = 0;
 #endif
+    static const int cache_mb = read_int_from_env("CT2_CPU_ALLOCATOR_CACHE_MB", default_cache_mb);
+    if (cache_mb <= 0)
+      return base_allocator;
+    static cpu::CachingAllocator allocator(base_allocator, static_cast<size_t>(cache_mb) << 20);
+    return allocator;
   }
 
 }

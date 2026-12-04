@@ -1,7 +1,7 @@
 # CPU caching allocator
 
-Branch `macos-cpu-caching-allocator`. Only code change: `src/cpu/allocator.cc`. macOS only: the cache is compiled
-under `#ifdef __APPLE__`, other platforms use the base allocator directly (see the Linux results below).
+Branch `macos-cpu-caching-allocator`. Only code change: `src/cpu/allocator.cc`. The cache is compiled on all platforms and
+controlled by the `CT2_CPU_ALLOCATOR_CACHE_MB` setting: on by default on macOS (1024), off by default (opt-in) on Linux and Windows.
 
 ## Problem
 
@@ -23,11 +23,11 @@ fp32 cross-attention tensors). On macOS, `free` of a large block goes to libmall
 - The block size is stored in a 64-byte header in front of the user pointer (keeps 64-byte alignment), so
   `free` needs no lookup table.
 - The cache is bounded: `CT2_CPU_ALLOCATOR_CACHE_MB` (default 1024). Blocks freed beyond the cap go to the
-  base allocator. `0` disables caching (every block is passed through).
+  base allocator. `0` disables the cache and `get_allocator<Device::CPU>()` returns the base allocator directly (no header, no rounding).
+  Default: 1024 on macOS, 0 elsewhere (the Linux measurements below showed no speedup and +0.6-0.9 GB RSS).
 - `clear_cache()` releases all cached blocks, then calls the base `clear_cache()`.
 - One mutex protects the free lists. It is only taken for blocks >= 16 KB.
-- Only built on macOS. On Linux and Windows `get_allocator<Device::CPU>()` returns the base allocator, and
-  `CT2_CPU_ALLOCATOR_CACHE_MB` is ignored.
+- Built on all platforms. Linux and Windows users opt in with `CT2_CPU_ALLOCATOR_CACHE_MB=1024` (or another value).
 
 Not covered: no splitting or coalescing (unlike ONNX Runtime's BFC arena), no per-thread caches.
 
@@ -65,7 +65,7 @@ probably because larger models are dominated by GEMM and weight reads. large-v3 
 
 ## Results: Linux CPU (AMD Ryzen AI Max+ 395)
 
-These Linux measurements were made with the cache compiled in on Linux, before it was restricted to macOS.
+These Linux measurements were made with the cache compiled in on Linux, before it was restricted to macOS (it is now compiled everywhere but off by default outside macOS).
 
 Build from commit 50097ab57: CPU only, MKL + oneDNN, clang, `OPENMP_RUNTIME=COMP` (base allocator is
 `MklAllocator`). Whisper large-v3, first 60 s of `podcast120` (Catalan), greedy, no timestamps,
@@ -83,7 +83,7 @@ Transcripts are identical in all runs. Only float32, int8 and int8_float32 are s
 Conclusion: on Linux the cache gives no measurable speedup (all differences within ~2%, within noise) and
 costs 0.6-0.9 GB of extra peak RSS. Probable reasons (not profiled): decode time is dominated by weight
 reads and GEMM, and glibc already reuses large freed blocks, unlike macOS libmalloc which `madvise`s them back.
-For this reason the cache is compiled only on macOS.
+For this reason the cache defaults to off outside macOS.
 
 ## Results: Linux ROCm GPU (AMD Ryzen AI Max+ 395, Radeon 8060S)
 
@@ -117,11 +117,10 @@ lower for float16/bfloat16 (not checked against noise). Conclusion: no speed ben
 
 ## How to benchmark on another machine
 
-The cache is only built on macOS. To measure another platform, remove the `#ifdef __APPLE__` guards in
-`src/cpu/allocator.cc`. Run the same workload twice, changing only the environment variable:
+The cache is built everywhere; it is off by default outside macOS. Run the same workload twice, changing only the environment variable:
 
 ```
-CT2_CPU_ALLOCATOR_CACHE_MB=0    python bench.py   # baseline (passthrough, same code path)
+CT2_CPU_ALLOCATOR_CACHE_MB=0    python bench.py   # baseline (base allocator)
 CT2_CPU_ALLOCATOR_CACHE_MB=1024 python bench.py   # caching
 ```
 
@@ -133,7 +132,7 @@ allocator already gives.
 
 ## Expectation for Linux and Windows
 
-Not compiled there. For reference, the earlier reasoning:
+Compiled but off by default. For reference, the earlier reasoning:
 
 - Linux/glibc: moderate at best. Blocks under 32 MB are probably already reused by glibc. The large
   attention score tensors can exceed it, and glibc trims the heap on free, so some gain is plausible.

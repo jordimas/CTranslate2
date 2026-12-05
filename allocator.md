@@ -1,6 +1,6 @@
 # CPU caching allocator
 
-Branch `macos-cpu-caching-allocator`. Only code change: `src/cpu/allocator.cc`. The cache is compiled on all platforms and
+The CPU cache from branch `macos-cpu-caching-allocator` is compiled on all platforms and
 controlled by the `CT2_CPU_ALLOCATOR_CACHE_MB` setting: on by default on macOS (1024), off by default (opt-in) on Linux and Windows.
 
 ## Problem
@@ -84,6 +84,27 @@ Conclusion: on Linux the cache gives no measurable speedup (all differences with
 costs 0.6-0.9 GB of extra peak RSS. Probable reasons (not profiled): decode time is dominated by weight
 reads and GEMM, and glibc already reuses large freed blocks, unlike macOS libmalloc which `madvise`s them back.
 For this reason the cache defaults to off outside macOS.
+
+## Linux CPU experiment with caching delayed until after model load
+
+PR #13 at `86385d44`. The original PR ran with a 0 or 1,024 MiB CPU cache. The experimental build used the same 1,024 MiB cap and returned blocks freed while loading a model directly to the backing allocator on that thread. Caching resumed before warm-up.
+
+Linux x86-64 on an AMD Ryzen AI MAX+ PRO 395, using oneDNN INT8, two physical cores, and the CPU release-gate inputs and warm-ups. Each mode ran in six fresh processes. The six blocks covered all six orders of the three modes. Values are medians. RSS after load was read immediately after model construction. Peak RSS covers the process lifetime.
+
+| Workload | Cache | Throughput | RSS after load (MiB) | Peak RSS (MiB) |
+|---|---|---:|---:|---:|
+| T5Gemma 2 270M–270M | Off | 75.10 tokens/s | 1,861 | 2,500 |
+| T5Gemma 2 270M–270M | Throughout | 47.64 tokens/s | 2,090 | 3,227 |
+| T5Gemma 2 270M–270M | After load | 78.63 tokens/s | 1,898 | 3,350 |
+| Whisper tiny | Off | 40.56 × real time | 313 | 450 |
+| Whisper tiny | Throughout | 48.54 × real time | 460 | 672 |
+| Whisper tiny | After load | 48.36 × real time | 314 | 534 |
+
+All 18 T5Gemma runs produced the same 1,123 output tokens on 20 SQuAD prompts. All 18 Whisper runs produced identical normalized transcripts on 20 LibriSpeech clips (19.87% WER). Both tasks used INT8 weights and FP32 activations.
+
+T5Gemma throughput changed by +65.0% versus caching throughout and +4.7% versus caching off. For Whisper those changes were -0.4% and +19.2%. These percentages compare the median rates. T5Gemma 2 270M–270M ranged from +63.1% to +69.2% across the six matched blocks. Whisper tiny ranged from -1.1% to +0.7% across the six matched blocks.
+
+After T5Gemma loaded, the original cache retained 900 MiB in 180 blocks on each of the 5 instrumented runs. The largest retained block was 6 MiB. The delayed cache held zero bytes at that point. After generation both modes had filled approximately 1 GiB of cache. Delaying cache admission changed T5Gemma peak RSS by +123 MiB and Whisper peak RSS by -138 MiB relative to caching throughout.
 
 ## Results: Linux ROCm GPU (AMD Ryzen AI Max+ 395, Radeon 8060S)
 

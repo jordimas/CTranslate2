@@ -1,4 +1,5 @@
 #include "ctranslate2/allocator.h"
+#include "cpu/allocator.h"
 
 #ifdef _WIN32
 #  include <malloc.h>
@@ -18,6 +19,16 @@
 
 namespace ctranslate2 {
   namespace cpu {
+
+    static thread_local unsigned cache_on_free_disable_depth = 0;
+
+    ScopedDisableCacheOnFree::ScopedDisableCacheOnFree() {
+      ++cache_on_free_disable_depth;
+    }
+
+    ScopedDisableCacheOnFree::~ScopedDisableCacheOnFree() {
+      --cache_on_free_disable_depth;
+    }
 
     class AlignedAllocator : public Allocator {
     public:
@@ -120,7 +131,7 @@ namespace ctranslate2 {
       void free(void* ptr, int device_index) override {
         void* block = static_cast<char*>(ptr) - header_size;
         const size_t size = *static_cast<size_t*>(block);
-        if (size >= min_cached_size) {
+        if (size >= min_cached_size && cache_on_free_disable_depth == 0) {
           std::lock_guard<std::mutex> lock(_mutex);
           if (_cached_bytes + size <= _max_cached_bytes) {
             _free_blocks[size].push_back(block);

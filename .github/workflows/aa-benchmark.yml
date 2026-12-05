@@ -1,0 +1,157 @@
+name: aa-benchmark
+
+# Pushing a change to .github/aa-benchmark.json on aa-benchmark-plan starts a run with the
+# run ID and pair count in that file. workflow_dispatch only works once the file is on the
+# default branch.
+on:
+  push:
+    branches:
+      - aa-benchmark-plan
+    paths:
+      - .github/aa-benchmark.json
+  workflow_dispatch:
+    inputs:
+      pick_up_wheel_from_runid:
+        description: ID of a CI run whose wheel artifacts are tested on both sides
+        type: string
+      runs:
+        description: Baseline/candidate measurement pairs per task
+        type: string
+
+jobs:
+  aa-benchmark:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            device: cpu
+            artifact: python-wheels-Linux-auto64
+          - os: hp-amd
+            device: cpu
+            artifact: python-wheels-Linux-auto64
+          # The ROCm wheel exposes the AMD GPU through the "cuda" device name.
+          - os: hp-amd
+            device: cuda
+            artifact: rocm-python-wheels-Linux
+          - os: ubuntu-22.04-arm
+            device: cpu
+            artifact: python-wheels-Linux-aarch64
+          - os: mac-intel
+            device: cpu
+            artifact: python-wheels-macOS-x86_64
+          - os: mac-mps
+            device: cpu
+            artifact: python-wheels-macOS-arm64
+          - os: mac-mps
+            device: mps
+            artifact: python-wheels-macOS-arm64
+          - os: windows-2022
+            device: cpu
+            artifact: python-wheels-Windows-auto64
+    steps:
+      - uses: actions/checkout@v5
+
+      # setup-python hardcodes /Users/runner and needs sudo on macOS, so it cannot
+      # run on the self-hosted mac-mps runner, which provides its own Python 3.12.
+      - uses: actions/setup-python@v6
+        if: matrix.os != 'mac-mps'
+        with:
+          python-version: "3.12"
+
+      - name: Resolve wheel run ID and pair count
+        id: config
+        shell: bash
+        env:
+          INPUT_WHEEL_RUNID: ${{ inputs.pick_up_wheel_from_runid }}
+          INPUT_RUNS: ${{ inputs.runs }}
+        run: |
+          python -I - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          cfg = json.load(open(".github/aa-benchmark.json"))
+          wheel_runid = os.environ["INPUT_WHEEL_RUNID"] or cfg["pick_up_wheel_from_runid"]
+          runs = os.environ["INPUT_RUNS"] or cfg["runs"]
+          limit = str(cfg.get("limit", "20"))
+          bleu_limit = str(cfg.get("bleu_limit", "500"))
+          for value in (wheel_runid, runs, limit, bleu_limit):
+              assert re.fullmatch(r"[0-9]+", value), value
+          print(f"pick_up_wheel_from_runid={wheel_runid}")
+          print(f"runs={runs}")
+          print(f"limit={limit}")
+          print(f"bleu_limit={bleu_limit}")
+          PY
+
+      - name: Download candidate wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: candidate-wheels
+          run-id: ${{ steps.config.outputs.pick_up_wheel_from_runid }}
+          github-token: ${{ github.token }}
+
+      - name: Collect machine info
+        shell: bash
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python -I tools/release-gates/machine_info.py | tee machine.json
+
+      - name: Run A/A benchmark
+        shell: bash
+        env:
+          RUNS: ${{ steps.config.outputs.runs }}
+          LIMIT: ${{ steps.config.outputs.limit }}
+          BLEU_LIMIT: ${{ steps.config.outputs.bleu_limit }}
+          DEVICE: ${{ matrix.device }}
+          # The gate builds large venvs and models in a temp directory. Keep them on the runner's
+          # disk instead of a RAM-backed /tmp.
+          TMPDIR: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          if [[ ! "$RUNS" =~ ^[0-9]+$ ]]; then
+            echo "::error::runs must be a number"
+            exit 1
+          fi
+          python -u -X utf8 tools/release-gates/run_gate.py --aa \
+            --candidate-wheel-pattern "candidate-wheels/*-cp312-cp312-*.whl" \
+            --limit "$LIMIT" --bleu-limit "$BLEU_LIMIT" --pairs "$RUNS" --device "$DEVICE" 2>&1 | tee aa-results.log
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: aa-${{ matrix.os }}-${{ matrix.device }}
+          path: |
+            aa-results.log
+            machine.json
+
+  report:
+    needs: aa-benchmark
+    if: always()
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: aa-*
+          path: aa-artifacts
+
+      - name: Build the report
+        run: python -I tools/release-gates/report.py aa-artifacts | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: benchmark-report
+          path: benchmark-report.html

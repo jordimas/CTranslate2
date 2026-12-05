@@ -11,6 +11,9 @@ import json
 import math
 import os
 import pathlib
+import platform
+import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -33,7 +36,7 @@ RULES = {
         "bleu":           (1.0,  True, False),  # -1 BLEU point
         "tokens_per_sec": (0.10, True, True),
     },
-    "t5gemma_generation": {
+    "gemma_generation": {
         "tokens_per_sec": (0.10, True, True),
     },
     "gemma_generation": {
@@ -53,8 +56,50 @@ def latest_version(pkg="ctranslate2"):
         return json.load(r)["info"]["version"]
 
 
+def is_intel_mac():
+    return sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+def create_conda_env(path):
+    """Create the env with PyTorch from conda-forge.
+
+    PyPI has no PyTorch wheels for Intel macOS newer than 2.2.2, which is too old for
+    the pinned transformers. conda-forge still builds osx-64 packages, so torch is
+    installed from there; pip then sees the pinned version as already satisfied.
+    micromamba must be installed on the runner.
+
+    The wheel bundles its own libiomp5; see share_openmp_runtime().
+    """
+    pin = re.search(r"^torch==([\w.]+)", (ROOT / "requirements.txt").read_text(), re.M)
+    py_version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    subprocess.check_call(["micromamba", "create", "-y", "-q", "-p", path,
+                           "-c", "conda-forge", "--override-channels",
+                           f"python={py_version}", f"pytorch={pin.group(1)}=cpu_mkl*"])
+
+
+def share_openmp_runtime(py, env_path):
+    """Make the ctranslate2 wheel use the env's OpenMP runtime instead of its own.
+
+    The wheel bundles libiomp5; conda's torch loads libomp from the env in the same
+    process. Two OpenMP runtimes segfault when they start worker threads
+    (KMP_DUPLICATE_LIB_OK does not help), and a *copy* of libomp is still a second
+    runtime ("OMP: Error #15"). Linking the bundled libiomp5 to the very same file
+    torch loads leaves a single runtime. Only the installed copy is modified.
+    """
+    ct2_dir = subprocess.check_output(
+        [py, "-c", "import ctranslate2, os; print(os.path.dirname(ctranslate2.__file__))"],
+        text=True).strip()
+    bundled = os.path.join(ct2_dir, ".dylibs", "libiomp5.dylib")
+    os.remove(bundled)
+    os.symlink(os.path.realpath(os.path.join(env_path, "lib", "libomp.dylib")), bundled)
+
+
 def make_venv(path, ct2_spec):
-    venv.EnvBuilder(with_pip=True, clear=True).create(path)
+    if is_intel_mac():
+        shutil.rmtree(path, ignore_errors=True)
+        create_conda_env(path)
+    else:
+        venv.EnvBuilder(with_pip=True, clear=True).create(path)
     if sys.platform == "win32":
         py = os.path.join(path, "Scripts", "python.exe")
     else:
@@ -62,6 +107,8 @@ def make_venv(path, ct2_spec):
     subprocess.check_call([py, "-m", "pip", "install", "-q", "-U", "pip"])
     subprocess.check_call([py, "-m", "pip", "install", "-q", ct2_spec,
                            "-r", str(ROOT / "requirements.txt")])
+    if is_intel_mac():
+        share_openmp_runtime(py, path)
     return py
 
 
@@ -183,6 +230,7 @@ def evaluate_task(base_py, cand_py, task, limit, device, model_dirs, compute_typ
 
 
 def main():
+    global MEASUREMENT_PAIRS
     p = argparse.ArgumentParser()
     candidate = p.add_mutually_exclusive_group()
     candidate.add_argument("--candidate-wheel", default="ctranslate2",
@@ -193,7 +241,15 @@ def main():
     p.add_argument("--bleu-limit", type=int, default=500,
                    help="number of translation sentences (default: 500; overrides --limit)")
     p.add_argument("--device", default="cpu")
+    p.add_argument("--aa", action="store_true",
+                   help="A/A test: use the candidate wheel as the baseline too, so every "
+                        "difference is noise")
+    p.add_argument("--pairs", type=int, default=MEASUREMENT_PAIRS,
+                   help="baseline/candidate measurement pairs per task (default: %(default)s)")
     args = p.parse_args()
+    if args.pairs < 1:
+        p.error("--pairs must be positive")
+    MEASUREMENT_PAIRS = args.pairs
     if args.bleu_limit < 1:
         p.error("--bleu-limit must be positive")
     if args.candidate_wheel_pattern:
@@ -202,7 +258,7 @@ def main():
             p.error(f"Expected exactly one candidate wheel, found {len(wheels)}: {wheels}")
         args.candidate_wheel = str(pathlib.Path(wheels[0]).resolve())
 
-    baseline_spec = f"ctranslate2=={latest_version()}"
+    baseline_spec = args.candidate_wheel if args.aa else f"ctranslate2=={latest_version()}"
     print(f"[gate] baseline={baseline_spec} candidate={args.candidate_wheel}")
 
     with tempfile.TemporaryDirectory(prefix="release-gate-") as tmp:

@@ -201,21 +201,13 @@ namespace ctranslate2 {
       const dim_t depth = scores.dim(-1);
       if (lengths.size() != scores.size() / depth)
         throw std::invalid_argument("Sliding-window attention expects one length per score row");
-      const auto* ends = lengths.data<int32_t>();
-      auto* data = scores.data<T>();
-#ifdef CT2_WITH_CUDA
-      if constexpr (D == Device::CUDA)
-        return mask_sliding_window_gpu(data, ends, lengths.size(), depth, window);
-#endif
-      // Metal buffers are shared with the host.
-      if constexpr (D == Device::MPS)
-        synchronize_stream(D);
-      cpu::parallel_for(0, lengths.size(), 1, [&](dim_t begin, dim_t end) {
-        for (dim_t row = begin; row < end; ++row) {
-          const dim_t count = std::clamp<dim_t>(ends[row] - window, 0, depth);
-          std::fill_n(data + row * depth, count, T(-std::numeric_limits<float>::infinity()));
-        }
-      });
+      const auto ends = lengths.to_vector<int32_t>();
+      const T masked_value(-std::numeric_limits<float>::infinity());
+      for (dim_t row = 0; row < lengths.size(); ++row) {
+        const dim_t count = std::clamp<dim_t>(ends[row] - window, 0, depth);
+        if (count > 0)
+          primitives<D>::fill(scores.data<T>() + row * depth, masked_value, count);
+      }
     }
 
     void dot_product_attention(const StorageView& queries,

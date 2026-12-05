@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <cstdint>
 #include <stdexcept>
@@ -195,6 +196,28 @@ namespace ctranslate2 {
       return converted;
     }
 
+    template <Device D, typename T>
+    static void mask_sliding_window(StorageView& scores, const StorageView& lengths, dim_t window) {
+      const dim_t depth = scores.dim(-1);
+      if (lengths.size() != scores.size() / depth)
+        throw std::invalid_argument("Sliding-window attention expects one length per score row");
+      const auto* ends = lengths.data<int32_t>();
+      auto* data = scores.data<T>();
+#ifdef CT2_WITH_CUDA
+      if constexpr (D == Device::CUDA)
+        return mask_sliding_window_gpu(data, ends, lengths.size(), depth, window);
+#endif
+      // Metal buffers are shared with the host.
+      if constexpr (D == Device::MPS)
+        synchronize_stream(D);
+      cpu::parallel_for(0, lengths.size(), 1, [&](dim_t begin, dim_t end) {
+        for (dim_t row = begin; row < end; ++row) {
+          const dim_t count = std::clamp<dim_t>(ends[row] - window, 0, depth);
+          std::fill_n(data + row * depth, count, T(-std::numeric_limits<float>::infinity()));
+        }
+      });
+    }
+
     void dot_product_attention(const StorageView& queries,
                                const StorageView& keys,
                                const StorageView& values,
@@ -262,7 +285,8 @@ namespace ctranslate2 {
                               beam_size,
                               alibi,
                               position_bias,
-                              false, sliding_window);
+                              false,
+                              sliding_window);
         transpose_op(standard_output, output);
         return;
       }
@@ -351,15 +375,24 @@ namespace ctranslate2 {
       if (alibi)
         alibi->apply(scores, queries_scale);
 
+      if (sliding_window > 0 && values_lengths) {
+        if (attention && !return_normalized_attention) {
+          save_attention(*attention, scores.to(values.dtype()), beam_size);
+          attention = nullptr;
+        }
+        DEVICE_AND_FLOAT_DISPATCH("Sliding-window attention", scores.device(), scores.dtype(),
+                                  (mask_sliding_window<D, T>(scores, *values_lengths, sliding_window)));
+      }
+
       StorageView attn(scores.dtype(), scores.device());
       if (attention && !return_normalized_attention) {
-        ops::SoftMax()(scores, values_lengths, attn, sliding_window);
+        ops::SoftMax()(scores, values_lengths, attn);
         if (fp32_scores)
           scores = scores.to(values.dtype());
         save_attention(*attention, std::move(scores), beam_size);
       } else {
         attn = std::move(scores);
-        ops::SoftMax()(attn, values_lengths, attn, sliding_window);
+        ops::SoftMax()(attn, values_lengths, attn);
       }
 
       if (fp32_scores)

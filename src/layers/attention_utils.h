@@ -5,6 +5,11 @@
 namespace ctranslate2 {
   namespace layers {
 
+#ifdef CT2_WITH_CUDA
+    template <typename T>
+    void mask_sliding_window_gpu(T* scores, const int32_t* ends, dim_t rows, dim_t depth, dim_t window);
+#endif
+
     void dot_product_attention(const StorageView& queries,
                                const StorageView& keys,
                                const StorageView& values,

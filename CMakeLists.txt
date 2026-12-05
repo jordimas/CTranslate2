@@ -265,6 +265,7 @@ set(SOURCES
   src/vocabulary_map.cc
 )
 set(CUDA_SOURCES
+  src/layers/attention_gpu.cu
   src/ops/causal_depthwise_conv1d_gpu.cu
   src/ops/conv_transpose1d_gpu.cu
   src/ops/gated_delta_net_gpu.cu

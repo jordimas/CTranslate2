@@ -53,6 +53,23 @@ TEST(AttentionTest, LowPrecisionAlignmentWithCachedAlibi) {
 
 #endif
 
+TEST(AttentionTest, SlidingWindowFullSequence) {
+  for (const Device device : {Device::CPU, Device::CUDA, Device::MPS}) {
+    if (get_device_count(device) == 0)
+      continue;
+    SCOPED_TRACE(device_to_str(device));
+    StorageView queries({1, 1, 4, 1}, 0.f, device);
+    StorageView values({1, 1, 4, 1}, std::vector<float>{1, 3, 5, 7}, device);
+    StorageView lengths({4}, std::vector<int32_t>{0, 2, 3, 4}, device);
+    StorageView output(DataType::FLOAT32, device), raw_scores(DataType::FLOAT32, device);
+    layers::dot_product_attention(queries, queries, values, &lengths, nullptr, nullptr, nullptr,
+                                  nullptr, 0, 0, 0, output, &raw_scores, false, 1.f, true, false, 1,
+                                  nullptr, nullptr, false, /*sliding_window=*/2);
+    expect_storage_eq(raw_scores, StorageView({1, 1, 4, 4}, 0.f));
+    expect_storage_eq(output, StorageView({1, 1, 4, 1}, std::vector<float>{0, 2, 4, 6}));
+  }
+}
+
 TEST(AttentionTest, AlignmentScorePrecision) {
   std::vector<FloatType> types{{Device::CPU, DataType::FLOAT32, 0.001f}};
 #ifdef CT2_WITH_CUDA

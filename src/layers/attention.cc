@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <cstdint>
 #include <stdexcept>
@@ -195,6 +196,20 @@ namespace ctranslate2 {
       return converted;
     }
 
+    template <Device D, typename T>
+    static void mask_sliding_window(StorageView& scores, const StorageView& lengths, dim_t window) {
+      const dim_t depth = scores.dim(-1);
+      if (lengths.size() != scores.size() / depth)
+        throw std::invalid_argument("Sliding-window attention expects one length per score row");
+      const auto ends = lengths.to_vector<int32_t>();
+      const T masked_value(-std::numeric_limits<float>::infinity());
+      for (dim_t row = 0; row < lengths.size(); ++row) {
+        const dim_t count = std::clamp<dim_t>(ends[row] - window, 0, depth);
+        if (count > 0)
+          primitives<D>::fill(scores.data<T>() + row * depth, masked_value, count);
+      }
+    }
+
     void dot_product_attention(const StorageView& queries,
                                const StorageView& keys,
                                const StorageView& values,
@@ -215,10 +230,12 @@ namespace ctranslate2 {
                                dim_t beam_size,
                                Alibi* alibi,
                                StorageView* position_bias,
-                               bool interleaved_queries) {
+                               bool interleaved_queries,
+                               dim_t sliding_window) {
       PROFILE("dot_product_attention");
 
-      if (!relative_position_keys
+      if (sliding_window == 0
+          && !relative_position_keys
           && !relative_asymmetric_position_keys
           && !relative_position_values
           && !relative_attention_bias
@@ -260,7 +277,8 @@ namespace ctranslate2 {
                               beam_size,
                               alibi,
                               position_bias,
-                              false);
+                              false,
+                              sliding_window);
         transpose_op(standard_output, output);
         return;
       }
@@ -348,6 +366,15 @@ namespace ctranslate2 {
 
       if (alibi)
         alibi->apply(scores, queries_scale);
+
+      if (sliding_window > 0 && values_lengths) {
+        if (attention && !return_normalized_attention) {
+          save_attention(*attention, scores.to(values.dtype()), beam_size);
+          attention = nullptr;
+        }
+        DEVICE_AND_FLOAT_DISPATCH("Sliding-window attention", scores.device(), scores.dtype(),
+                                  (mask_sliding_window<D, T>(scores, *values_lengths, sliding_window)));
+      }
 
       StorageView attn(scores.dtype(), scores.device());
       if (attention && !return_normalized_attention) {
@@ -679,6 +706,8 @@ namespace ctranslate2 {
         values_proj.shallow_copy(*cached_values);
       }
 
+      const bool mask_window = _self_attention && _is_decoder && !cached_keys && values_lengths
+        && _sliding_window > 0 && keys_proj.dim(-2) > _sliding_window;
       StorageView& context = fused_proj;  // Reuse storage.
       dot_product_attention(queries_proj,
                             keys_proj,
@@ -700,7 +729,8 @@ namespace ctranslate2 {
                             beam_size,
                             _alibi,
                             position_bias,
-                            interleaved_beam_layout);
+                            interleaved_beam_layout,
+                            mask_window ? _sliding_window : 0);
 
       if (prefilling && cached_keys && cached_keys->shape()[2] > _sliding_window) {
         // set only last sliding_window tokens to cached_keys and cached_values after computing attention

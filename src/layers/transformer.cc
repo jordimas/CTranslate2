@@ -681,12 +681,11 @@ namespace ctranslate2 {
         (*_layernorm_embedding)(layer_in, layer_in);
 
       const dim_t batch_size = layer_in.dim(0);
-      dim_t max_time;
-
-      if (_sliding_window > 0 && layer_in.dim(1) > _sliding_window) {
-        max_time = _sliding_window;
-      } else
-        max_time = layer_in.dim(1);
+      // Forward and scoring in a decoder-only model return every position.
+      const bool full_sequence = step < 0 && !_with_encoder_attention;
+      const dim_t input_time = layer_in.dim(1);
+      const dim_t max_time = full_sequence || _sliding_window <= 0
+        ? input_time : std::min<dim_t>(input_time, _sliding_window);
 
       const bool allow_padding_removal = Padder::allow_padding_removal(_device, _compute_type);
 
@@ -766,7 +765,8 @@ namespace ctranslate2 {
 
       while (true) {
         dim_t prompt_size = layer_in.dim(1);
-        if (_sliding_window == 0 || prompt_size <= _sliding_window || _use_flash_attention) {
+        if (full_sequence || _sliding_window == 0
+            || prompt_size <= _sliding_window || _use_flash_attention) {
           layer_ins.push_back(std::move(layer_in));
           break;
         }

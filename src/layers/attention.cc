@@ -215,10 +215,12 @@ namespace ctranslate2 {
                                dim_t beam_size,
                                Alibi* alibi,
                                StorageView* position_bias,
-                               bool interleaved_queries) {
+                               bool interleaved_queries,
+                               dim_t sliding_window) {
       PROFILE("dot_product_attention");
 
-      if (!relative_position_keys
+      if (sliding_window == 0
+          && !relative_position_keys
           && !relative_asymmetric_position_keys
           && !relative_position_values
           && !relative_attention_bias
@@ -260,7 +262,7 @@ namespace ctranslate2 {
                               beam_size,
                               alibi,
                               position_bias,
-                              false);
+                              false, sliding_window);
         transpose_op(standard_output, output);
         return;
       }
@@ -351,13 +353,13 @@ namespace ctranslate2 {
 
       StorageView attn(scores.dtype(), scores.device());
       if (attention && !return_normalized_attention) {
-        ops::SoftMax()(scores, values_lengths, attn);
+        ops::SoftMax()(scores, values_lengths, attn, sliding_window);
         if (fp32_scores)
           scores = scores.to(values.dtype());
         save_attention(*attention, std::move(scores), beam_size);
       } else {
         attn = std::move(scores);
-        ops::SoftMax()(attn, values_lengths, attn);
+        ops::SoftMax()(attn, values_lengths, attn, sliding_window);
       }
 
       if (fp32_scores)
@@ -679,6 +681,8 @@ namespace ctranslate2 {
         values_proj.shallow_copy(*cached_values);
       }
 
+      const bool mask_window = _self_attention && _is_decoder && !cached_keys && values_lengths
+        && _sliding_window > 0 && keys_proj.dim(-2) > _sliding_window;
       StorageView& context = fused_proj;  // Reuse storage.
       dot_product_attention(queries_proj,
                             keys_proj,
@@ -700,7 +704,8 @@ namespace ctranslate2 {
                             beam_size,
                             _alibi,
                             position_bias,
-                            interleaved_beam_layout);
+                            interleaved_beam_layout,
+                            mask_window ? _sliding_window : 0);
 
       if (prefilling && cached_keys && cached_keys->shape()[2] > _sliding_window) {
         // set only last sliding_window tokens to cached_keys and cached_values after computing attention

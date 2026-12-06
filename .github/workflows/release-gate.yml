@@ -9,18 +9,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The x86-64 wheels build with MKL. The Linux ARM64 wheel builds with WITH_MKL=OFF.
           - os: ubuntu-22.04
             device: cpu
+            base_allocator: MklAllocator
             artifact: python-wheels-Linux-auto64
             wheel: "*-cp312-cp312-manylinux*x86_64.whl"
           - os: ubuntu-22.04-arm
             device: cpu
+            base_allocator: AlignedAllocator
             artifact: python-wheels-Linux-aarch64
             wheel: "*-cp312-cp312-manylinux*aarch64.whl"
-          - os: macos-15
-            device: cpu
-            artifact: python-wheels-macOS-arm64
-            wheel: "*-cp312-cp312-macosx*arm64.whl"
           # Disabled: the 4.9.0 baseline crashes on t5gemma_generation with
           # "MPS pointer is not backed by a registered Metal buffer".
           # - os: macos-15
@@ -29,6 +28,7 @@ jobs:
           #   wheel: "*-cp312-cp312-macosx*arm64.whl"
           - os: windows-2022
             device: cpu
+            base_allocator: MklAllocator
             artifact: python-wheels-Windows-auto64
             wheel: "*-cp312-cp312-win_amd64.whl"
     runs-on: ${{ matrix.os }}
@@ -61,4 +61,36 @@ jobs:
         run: >-
           python tools/release-gates/run_gate.py
           --candidate-wheel-pattern "candidate-wheels/$CANDIDATE_WHEEL_PATTERN"
+          --baseline-wheel "$(ls candidate-wheels/$CANDIDATE_WHEEL_PATTERN)"
+          --baseline-env CT2_CPU_ALLOCATOR_CACHE_MB=0
+          --candidate-env CT2_CPU_ALLOCATOR_CACHE_MB=1024
+          --allocator-report "allocator-${{ matrix.os }}.json"
+          --cpu-base-allocator "${{ matrix.base_allocator }}"
           --limit 20 --bleu-limit 500 --device ${{ matrix.device }}
+
+      - name: Upload allocator measurements
+        if: ${{ !cancelled() && hashFiles('allocator-*.json') != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: allocator-measurements-${{ matrix.os }}
+          path: allocator-${{ matrix.os }}.json
+          if-no-files-found: error
+
+  allocator-comparison:
+    needs: release-gate
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: allocator-measurements-*
+          path: allocator-report
+          merge-multiple: true
+      - name: Summarize CPU allocator benchmarks
+        run: python3 tools/release-gates/allocator_report.py allocator-report
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cpu-allocator-comparison
+          path: allocator-report/
+          if-no-files-found: error

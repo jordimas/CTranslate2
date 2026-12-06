@@ -11,6 +11,7 @@ import json
 import math
 import os
 import pathlib
+import platform
 import statistics
 import subprocess
 import sys
@@ -41,6 +42,12 @@ RULES = {
     },
 }
 
+
+# Reported next to the judged metrics but never fail the gate (lower is better).
+INFO_METRICS = ("peak_rss_mb",)
+SUMMARY_ROWS = []
+# Extra environment variables per venv python, set with --baseline-env / --candidate-env.
+EXTRA_ENV = {}
 
 MetricResult = namedtuple("MetricResult", "baseline candidate failed performance")
 
@@ -83,7 +90,7 @@ def call_worker(py, args, model_dir=None):
         cmd += ["--model-dir", model_dir]
     env = dict(os.environ, OMP_NUM_THREADS="2", MKL_NUM_THREADS="2",
                OPENBLAS_NUM_THREADS="2", VECLIB_MAXIMUM_THREADS="2",
-               TOKENIZERS_PARALLELISM="false")
+               TOKENIZERS_PARALLELISM="false", **EXTRA_ENV.get(py, {}))
     out = subprocess.check_output(cmd, env=env).decode()
     return json.loads([l for l in out.splitlines() if l.strip()][-1])
 
@@ -163,9 +170,64 @@ def measure_round(base_py, cand_py, task, limit, device, model_dirs, confirmatio
     for metric, result in results.items():
         print(f"  {task}.{metric} median: {result.baseline:.4f} -> {result.candidate:.4f} "
               f"({result.candidate - result.baseline:+.4f}) {'FAIL' if result.failed else 'ok'}")
+    for metric in INFO_METRICS:
+        values = {label: [r[metric] for r in samples[label] if isinstance(r.get(metric), (int, float))]
+                  for label in samples}
+        if values["baseline"] and values["candidate"]:
+            for label in values:
+                medians[label][metric] = statistics.median(values[label])
+            print(f"  {task}.{metric} median (informational): "
+                  f"{medians['baseline'][metric]:.2f} -> {medians['candidate'][metric]:.2f}")
+    for metric, base in medians["baseline"].items():
+        SUMMARY_ROWS.append({
+            "task": task, "compute": compute_type, "metric": metric,
+            "phase": "confirmation" if confirmation else "initial",
+            "baseline_compute": samples["baseline"][0].get("compute_type", compute_type),
+            "candidate_compute": samples["candidate"][0].get("compute_type", compute_type),
+            "baseline": base, "candidate": medians["candidate"][metric],
+        })
     performance_failures = {metric for metric, result in results.items()
                             if result.performance and result.failed}
     return quality_failed, performance_failures
+
+
+def parse_env(items):
+    env = {}
+    for item in items or []:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            raise argparse.ArgumentTypeError(f"expected KEY=VALUE, got {item!r}")
+        env[key] = value
+    return env
+
+
+def allocator_label(base_allocator, cache_mb):
+    if cache_mb <= 0:
+        return f"{base_allocator} (cache off)"
+    return f"CachingAllocator over {base_allocator} ({cache_mb} MiB after load)"
+
+
+def write_step_summary(baseline, candidate, allocators=None):
+    """Print all medians as markdown and append them to the GitHub step summary."""
+    base_heading, cand_heading = "Baseline", "Candidate"
+    if allocators:
+        base_heading += f" · {allocators['baseline']}"
+        cand_heading += f" · {allocators['candidate']}"
+    lines = [f"### Release gate: {os.path.basename(str(candidate))}", "",
+             f"Baseline: `{baseline}`  ", f"Candidate: `{candidate}`", "",
+             f"| Task | Compute | Round | Metric | {base_heading} | {cand_heading} | Change |",
+             "| --- | --- | --- | --- | ---: | ---: | ---: |"]
+    for row in SUMMARY_ROWS:
+        base, cand = row["baseline"], row["candidate"]
+        change = f"{(cand / base - 1) * 100:+.1f}%" if base else "n/a"
+        lines.append(f"| {row['task']} | {row['compute']} | {row['phase']} | {row['metric']} "
+                     f"| {base:.3f} | {cand:.3f} | {change} |")
+    text = "\n".join(lines) + "\n"
+    print(text)
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text)
 
 
 def evaluate_task(base_py, cand_py, task, limit, device, model_dirs, compute_type="default"):
@@ -189,6 +251,16 @@ def main():
                    help="pip spec or wheel path (defaults to PyPI = self-test)")
     candidate.add_argument("--candidate-wheel-pattern",
                            help="glob matching exactly one candidate wheel")
+    p.add_argument("--baseline-wheel",
+                   help="pip spec or wheel path for the baseline (default: latest PyPI release)")
+    p.add_argument("--baseline-env", action="append", metavar="KEY=VALUE",
+                   help="environment variable set only for baseline runs (repeatable)")
+    p.add_argument("--candidate-env", action="append", metavar="KEY=VALUE",
+                   help="environment variable set only for candidate runs (repeatable)")
+    p.add_argument("--allocator-report", type=pathlib.Path, metavar="FILE",
+                   help="write JSON for the same-wheel CPU allocator comparison")
+    p.add_argument("--cpu-base-allocator", choices=("MklAllocator", "AlignedAllocator"),
+                   help="CPU base allocator compiled into the wheel used for both runs")
     p.add_argument("--limit", type=int, default=50, help="0 = full task set")
     p.add_argument("--bleu-limit", type=int, default=500,
                    help="number of translation sentences (default: 500; overrides --limit)")
@@ -202,7 +274,23 @@ def main():
             p.error(f"Expected exactly one candidate wheel, found {len(wheels)}: {wheels}")
         args.candidate_wheel = str(pathlib.Path(wheels[0]).resolve())
 
-    baseline_spec = f"ctranslate2=={latest_version()}"
+    base_env = parse_env(args.baseline_env)
+    cand_env = parse_env(args.candidate_env)
+    allocators = None
+    if args.allocator_report:
+        if args.device != "cpu" or not args.cpu_base_allocator:
+            p.error("--allocator-report requires --device cpu and --cpu-base-allocator")
+        if not args.baseline_wheel or pathlib.Path(args.baseline_wheel).resolve() != pathlib.Path(args.candidate_wheel).resolve():
+            p.error("--allocator-report requires the same baseline and candidate wheel")
+        allocators = {}
+        for label, env in (("baseline", base_env), ("candidate", cand_env)):
+            try:
+                cache_mb = int(env["CT2_CPU_ALLOCATOR_CACHE_MB"])
+            except (KeyError, ValueError):
+                p.error(f"--allocator-report requires an explicit integer {label} CT2_CPU_ALLOCATOR_CACHE_MB")
+            allocators[label] = allocator_label(args.cpu_base_allocator, cache_mb)
+
+    baseline_spec = args.baseline_wheel or f"ctranslate2=={latest_version()}"
     print(f"[gate] baseline={baseline_spec} candidate={args.candidate_wheel}")
 
     with tempfile.TemporaryDirectory(prefix="release-gate-") as tmp:
@@ -210,6 +298,10 @@ def main():
         base_py = make_venv(os.path.join(tmp, "baseline"), baseline_spec)
         print("[gate] creating candidate venv")
         cand_py = make_venv(os.path.join(tmp, "candidate"), args.candidate_wheel)
+
+        EXTRA_ENV[base_py] = base_env
+        EXTRA_ENV[cand_py] = cand_env
+        print(f"[gate] baseline env={EXTRA_ENV[base_py]} candidate env={EXTRA_ENV[cand_py]}")
 
         model_dirs = {
             "baseline": convert_models(base_py, os.path.join(tmp, "baseline-models")),
@@ -224,6 +316,13 @@ def main():
                 failed |= evaluate_task(base_py, cand_py, task, task_limit,
                                         args.device, model_dirs, compute_type=compute_type)
 
+    write_step_summary(baseline_spec, args.candidate_wheel, allocators)
+    if args.allocator_report:
+        arch = platform.machine().lower()
+        arch = {"amd64": "x86-64", "x86_64": "x86-64", "aarch64": "ARM64", "arm64": "ARM64"}.get(arch, arch)
+        report = {"platform": f"{platform.system()} {arch}", "wheel": pathlib.Path(args.candidate_wheel).name,
+                  "allocators": allocators, "passed": not failed, "metrics": SUMMARY_ROWS}
+        args.allocator_report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     sys.exit(1 if failed else 0)
 
 

@@ -1,7 +1,21 @@
 # CPU caching allocator
 
-The CPU cache from branch `macos-cpu-caching-allocator` is compiled on all platforms and
-controlled by the `CT2_CPU_ALLOCATOR_CACHE_MB` setting: on by default on macOS (1024), off by default (opt-in) on Linux and Windows.
+## Allocators supported by CTranslate2
+
+CTranslate2 chooses the allocator for each tensor's device. For CPU tensors, the wheel's
+MKL build setting selects the base allocator, even on a machine that uses oneDNN for INT8 GEMM.
+
+| Device | Allocator | How it is selected |
+|---|---|---|
+| CPU with MKL | `MklAllocator` | A build with `WITH_MKL=ON` uses `mkl_malloc` and `mkl_free` with 64-byte alignment. |
+| CPU without MKL | `AlignedAllocator` | Uses `posix_memalign` and `free` on POSIX, or `_aligned_malloc` and `_aligned_free` on Windows. Alignment is 64 bytes. |
+| CPU cache added by PR #13 | `CachingAllocator` | Wraps the compiled CPU base allocator. `CT2_CPU_ALLOCATOR_CACHE_MB=0` uses the base directly. A positive value sets the cache cap in MiB. The PR defaults to 1,024 MiB on macOS and 0 on Linux and Windows. |
+| NVIDIA CUDA | `cuda_malloc_async` or `cub_caching` | Defaults to CUDA's stream-ordered allocator with CUDA 11.2+ and memory-pool support on every visible GPU. Otherwise it uses CUB. Select with `CT2_CUDA_ALLOCATOR`. |
+| AMD ROCm/HIP | `cub_caching` (hipCUB) or `cuda_malloc_async` (HIP runtime) | Defaults to hipCUB. The async option uses `hipMallocAsync` on supported non-Windows builds and devices. |
+| Apple Metal/MPS | `MPSAllocator` | Allocates shared-storage Metal buffers and releases them through the MPS backend. |
+
+The comparisons below change the CPU cache. A GPU run can also allocate host tensors through
+the CPU allocator. [CPU implementation](src/cpu/allocator.cc) · [CUDA and HIP implementation](src/cuda/allocator.cc) · [Metal implementation](src/mps/allocator.mm)
 
 ## Problem
 
@@ -36,7 +50,7 @@ Not covered: no splitting or coalescing (unlike ONNX Runtime's BFC arena), no pe
 Intel i9-9880H (AVX2, no AVX512/VNNI), macOS (Darwin 25.5), 8 threads, Whisper int8, greedy, English, no timestamps,
 `jfk.wav` (11 s, 25 tokens), medians of 5 interleaved rounds, with a second unmodified build as noise control.
 
-| Model | Total time change |
+| Model | Total time change vs. the uncached CPU base allocator (implementation unrecorded) |
 |---|---|
 | base | -21% (496 ms -> 392 ms) |
 | small | -16 to -23% (noisier) |
@@ -54,7 +68,7 @@ Darwin 24.6.0, 12 cores, Accelerate + ruy, no MKL (`OPENMP_RUNTIME=NONE`, `-mcpu
 A fresh process per run (1 warmup + 3 timed passes), cache off (`CT2_CPU_ALLOCATOR_CACHE_MB=0`), on (1024) and a
 second off run as noise control, interleaved over 5 rounds. Medians:
 
-| Model | cache off | cache on | time change | noise control | peak RSS off -> on |
+| Model | Baseline · `AlignedAllocator` | Candidate · `CachingAllocator` over `AlignedAllocator` | time change | noise control | peak RSS off -> on |
 |---|---|---|---|---|---|
 | tiny | 0.269 s | 0.244 s | -9.3% | 0.0% | 427 -> 365 MB |
 | small | 0.917 s | 0.832 s | -9.2% | +0.6% | 1125 -> 1153 MB |
@@ -72,7 +86,7 @@ Build from commit 50097ab57: CPU only, MKL + oneDNN, clang, `OPENMP_RUNTIME=COMP
 `cpu_threads=16`. A fresh process per run (1 warmup + 2 timed), cache off (`CT2_CPU_ALLOCATOR_CACHE_MB=0`)
 and on (1024) alternated over 3 rounds, so each median covers 6 samples. No noise-control pair.
 
-| compute_type | cache off | cache on | time change | peak RSS off -> on |
+| compute_type | Baseline · `MklAllocator` | Candidate · `CachingAllocator` over `MklAllocator` | time change | peak RSS off -> on |
 |---|---|---|---|---|
 | float32 | 15.19 s | 14.91 s | -1.8% | 6.8 GB -> 7.7 GB |
 | int8 | 8.10 s | 8.12 s | +0.2% | 3.1 GB -> 3.7 GB |
@@ -80,7 +94,7 @@ and on (1024) alternated over 3 rounds, so each median covers 6 samples. No nois
 
 Transcripts are identical in all runs. Only float32, int8 and int8_float32 are supported on this CPU.
 
-Conclusion: on Linux the cache gives no measurable speedup (all differences within ~2%, within noise) and
+In this Linux Whisper large-v3 benchmark the cache gives no measurable speedup (all differences within ~2%, within noise) and
 costs 0.6-0.9 GB of extra peak RSS. Probable reasons (not profiled): decode time is dominated by weight
 reads and GEMM, and glibc already reuses large freed blocks, unlike macOS libmalloc which `madvise`s them back.
 For this reason the cache defaults to off outside macOS.
@@ -91,20 +105,43 @@ PR #13 at `86385d44`. The original PR ran with a 0 or 1,024 MiB CPU cache. The e
 
 Linux x86-64 on an AMD Ryzen AI MAX+ PRO 395, using oneDNN INT8, two physical cores, and the CPU release-gate inputs and warm-ups. Each mode ran in six fresh processes. The six blocks covered all six orders of the three modes. Values are medians. RSS after load was read immediately after model construction. Peak RSS covers the process lifetime.
 
-| Workload | Cache | Throughput | RSS after load (MiB) | Peak RSS (MiB) |
+| Workload | CPU allocator | Throughput | RSS after load (MiB) | Peak RSS (MiB) |
 |---|---|---:|---:|---:|
-| T5Gemma 2 270M–270M | Off | 75.10 tokens/s | 1,861 | 2,500 |
-| T5Gemma 2 270M–270M | Throughout | 47.64 tokens/s | 2,090 | 3,227 |
-| T5Gemma 2 270M–270M | After load | 78.63 tokens/s | 1,898 | 3,350 |
-| Whisper tiny | Off | 40.56 × real time | 313 | 450 |
-| Whisper tiny | Throughout | 48.54 × real time | 460 | 672 |
-| Whisper tiny | After load | 48.36 × real time | 314 | 534 |
+| T5Gemma 2 270M–270M | `MklAllocator` (baseline, cache off) | 75.10 tokens/s | 1,861 | 2,500 |
+| T5Gemma 2 270M–270M | `CachingAllocator` over `MklAllocator` throughout | 47.64 tokens/s | 2,090 | 3,227 |
+| T5Gemma 2 270M–270M | `CachingAllocator` over `MklAllocator` after load | 78.63 tokens/s | 1,898 | 3,350 |
+| Whisper tiny | `MklAllocator` (baseline, cache off) | 40.56 × real time | 313 | 450 |
+| Whisper tiny | `CachingAllocator` over `MklAllocator` throughout | 48.54 × real time | 460 | 672 |
+| Whisper tiny | `CachingAllocator` over `MklAllocator` after load | 48.36 × real time | 314 | 534 |
 
 All 18 T5Gemma runs produced the same 1,123 output tokens on 20 SQuAD prompts. All 18 Whisper runs produced identical normalized transcripts on 20 LibriSpeech clips (19.87% WER). Both tasks used INT8 weights and FP32 activations.
 
 T5Gemma throughput changed by +65.0% versus caching throughout and +4.7% versus caching off. For Whisper those changes were -0.4% and +19.2%. These percentages compare the median rates. T5Gemma 2 270M–270M ranged from +63.1% to +69.2% across the six matched blocks. Whisper tiny ranged from -1.1% to +0.7% across the six matched blocks.
 
 After T5Gemma loaded, the original cache retained 900 MiB in 180 blocks on each of the 5 instrumented runs. The largest retained block was 6 MiB. The delayed cache held zero bytes at that point. After generation both modes had filled approximately 1 GiB of cache. Delaying cache admission changed T5Gemma peak RSS by +123 MiB and Whisper peak RSS by -138 MiB relative to caching throughout.
+
+## Hosted CPU release-gate comparison
+
+Both sides used the wheel from `ae023cb9`. Each cell gives the change in median end-to-end
+throughput across three alternating baseline/candidate pairs. Positive values mean faster inference.
+
+| Workload | Linux x86-64 | Linux ARM64 | Windows x86-64 |
+|---|---:|---:|---:|
+| **Baseline allocator** | `MklAllocator` | `AlignedAllocator` (POSIX) | `MklAllocator` |
+| **Candidate allocator** | `CachingAllocator` over `MklAllocator` | `CachingAllocator` over `AlignedAllocator` | `CachingAllocator` over `MklAllocator` |
+| Cache cap (baseline → candidate) | 0 → 1,024 MiB after load | 0 → 1,024 MiB after load | 0 → 1,024 MiB after load |
+| Whisper tiny FP32 | +7.0% | +4.2% | +12.5% |
+| Whisper tiny INT8 | +11.4% | +6.7% | +23.2% |
+| Opus-MT FP32 | −0.3% | +0.6% | +9.5% |
+| Opus-MT INT8 | +0.3% | −0.5% | +27.0% |
+| T5Gemma FP32 | +6.8% | +2.5% | +64.6% |
+| T5Gemma INT8 | +9.8% | +6.1% | +101.0% |
+| Gemma 3 FP32 | +2.1% | +0.4% | +5.6% |
+| Gemma 3 INT8 | +4.9% | +0.9% | +9.8% |
+
+The INT8 rows used FP32 activations. On Linux x86-64, T5Gemma INT8 peak RSS rose from
+2,872 to 3,832 MiB (+33.4%). The Windows gate measured throughput only for T5Gemma.
+[Linux x86-64 results](https://github.com/jordimas/CTranslate2/actions/runs/47572829211/job/145851525351) · [Linux ARM64 results](https://github.com/jordimas/CTranslate2/actions/runs/47572829211/job/145851525299) · [Windows x86-64 results](https://github.com/jordimas/CTranslate2/actions/runs/47572829211/job/145851525416)
 
 ## Results: Linux ROCm GPU (AMD Ryzen AI Max+ 395, Radeon 8060S)
 
@@ -113,7 +150,7 @@ the CPU allocator (host-side tensors) is affected by the cache; GPU memory uses 
 Cache off/on alternated over 3 rounds, a fresh process per run, 3 timed passes after 1 warmup, so each median
 covers 9 samples. No noise-control pair.
 
-| compute_type | cache off | cache on | time change | peak RSS off -> on |
+| compute_type | Baseline · `MklAllocator` | Candidate · `CachingAllocator` over `MklAllocator` | time change | peak RSS off -> on |
 |---|---|---|---|---|
 | float32 | 16.69 s | 16.69 s | 0.0% | 6.2 GB -> 7.1 GB |
 | float16 | 7.96 s | 7.96 s | 0.0% | 3.2 GB -> 3.2 GB |
@@ -129,10 +166,10 @@ lower for float16/bfloat16 (not checked against noise). Conclusion: no speed ben
 
 ## Not measured
 
-- Windows.
+- Windows peak RSS.
 - drama3 (the benchmark script is CUDA/ROCm only; the model is 46 GB).
 - Per-token decode time, `MALLOC_MMAP_THRESHOLD_` and jemalloc comparisons on Linux.
-- AVX512/VNNI/AMX machines.
+- AMX-specific comparisons.
 - Multi-threaded servers with several models or many concurrent translators (cache is process-wide).
 - Peak memory under variable-length batches.
 
@@ -158,8 +195,7 @@ Compiled but off by default. For reference, the earlier reasoning:
 - Linux/glibc: moderate at best. Blocks under 32 MB are probably already reused by glibc. The large
   attention score tensors can exceed it, and glibc trims the heap on free, so some gain is plausible.
   This needs measuring.
-- Windows: unknown. The Windows heap and `_aligned_malloc` differ from both. I would expect some gain,
-  but I have no basis for a number.
+- Windows wheels built with MKL use `MklAllocator`. The hosted comparison above measures the gain for those wheels. Windows builds without MKL use `_aligned_malloc` and have separate performance characteristics.
 - Wherever the system allocator already caches, the cost of the patch is just the mutex and the header.
 
 ## Risks

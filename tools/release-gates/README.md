@@ -22,9 +22,13 @@ requires confirmation in 5 additional pairs. Quality failures remain blocking.
 
 ## Running
 
-CI runs on PRs, tag pushes, and manual dispatches using CPython 3.12 wheels:
-Linux x86-64/ARM64 CPU, Windows x86-64 CPU, and macOS ARM64 CPU/MPS.
-MPS requires Apple Silicon and MPS-enabled wheels.
+CI runs on PRs, tag pushes, and manual dispatches using CPython 3.12 wheels.
+On this allocator PR the Linux x86-64, Linux ARM64, and Windows x86-64 jobs compare
+the same wheel with the CPU cache disabled and with 1,024 MiB of caching after model load.
+The **CPU allocator comparison** job summary and the **cpu-allocator-comparison** artifact
+show the baseline and candidate allocators for each runner. Open `results.html` in the
+artifact for the throughput table. The accompanying JSON files contain the per-platform
+medians, including available quality and peak RSS metrics and any confirmation rounds.
 
 ```sh
 python tools/release-gates/run_gate.py --candidate-wheel-pattern "dist/*.whl"

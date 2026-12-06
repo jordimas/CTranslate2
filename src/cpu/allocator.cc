@@ -8,6 +8,7 @@
 #endif
 
 #include <mutex>
+#include <new>
 #include <unordered_map>
 #include <vector>
 
@@ -134,9 +135,13 @@ namespace ctranslate2 {
         if (size >= min_cached_size && cache_on_free_disable_depth == 0) {
           std::lock_guard<std::mutex> lock(_mutex);
           if (_cached_bytes + size <= _max_cached_bytes) {
-            _free_blocks[size].push_back(block);
-            _cached_bytes += size;
-            return;
+            try {
+              _free_blocks[size].push_back(block);
+              _cached_bytes += size;
+              return;
+            } catch (const std::bad_alloc&) {
+              // If the free list cannot grow, release the block to the base allocator below.
+            }
           }
         }
         _base.free(block, device_index);

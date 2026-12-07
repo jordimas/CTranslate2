@@ -47,7 +47,7 @@ namespace ctranslate2 {
           ptr = nullptr;
 #endif
         if (!ptr)
-          throw std::runtime_error("aligned_alloc: failed to allocate memory");
+          throw std::bad_alloc();
         return ptr;
       }
 
@@ -74,7 +74,7 @@ namespace ctranslate2 {
       void* allocate(size_t size, int) override {
         void* ptr = mkl_malloc(size, _alignment);
         if (!ptr)
-          throw std::runtime_error("mkl_malloc: failed to allocate memory");
+          throw std::bad_alloc();
         return ptr;
       }
 
@@ -122,8 +122,14 @@ namespace ctranslate2 {
             _cached_bytes -= size;
           }
         }
-        if (!block)
-          block = _base.allocate(size, device_index);
+        if (!block) {
+          try {
+            block = _base.allocate(size, device_index);
+          } catch (const std::bad_alloc&) {
+            clear_cache();
+            block = _base.allocate(size, device_index);
+          }
+        }
 
         *static_cast<size_t*>(block) = size;
         return static_cast<char*>(block) + header_size;

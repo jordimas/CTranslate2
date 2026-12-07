@@ -45,6 +45,147 @@ fp32 cross-attention tensors). On macOS, `free` of a large block goes to libmall
 
 Not covered: no splitting or coalescing (unlike ONNX Runtime's BFC arena), no per-thread caches.
 
+## Measuring CPU allocator reuse and memory
+
+Set `CT2_CPU_ALLOCATOR_TRACE` to a separate output file for each diagnostic process, before its
+first CPU tensor allocation. CT2 records successful buffer requests, real cache hits and backing
+allocations, the disposition of each freed block (cached, small, model load, cap, cache metadata
+allocation failure, or cache off), and explicit cache clears. The trace serializes allocator
+calls and writes synchronously. Use a separate run with tracing disabled to time inference.
+
+`tools/allocator/replay.py` verifies the recorded decisions at the observed cap and replays the
+same ordered requests at 0, 64, 128, 256, 512, and 1,024 MiB. Its JSON gives totals and size-class
+breakdowns for requests and bytes, eligible hit rates by count and requested bytes,
+base allocations and frees, cap rejections, blocks left idle, and misses with a larger block idle.
+A cache hit avoids one call to the backing allocator. Reserving within a live tensor's existing
+capacity causes no allocator event.
+
+Memory figures count each live backing buffer once, including a shared buffer with several views.
+`peak_live_requested` sums the originally requested capacities of simultaneously live buffers.
+`peak_live_block` includes the CT2 header and size-class rounding when caching is active.
+`peak_allocator_held` is the maximum simultaneous sum of live and cached block bytes.
+Peak process RSS also includes the runtime and other allocations. All byte counts sent to the
+base allocator describe requests made by CT2, irrespective of how MKL or the system heap serves them.
+
+With `--try-next-class`, the replay also tries the next larger size class after an exact miss,
+keeps the entire borrowed block and returns it to its original class on free. This is a simulation.
+The production policy uses exact classes and returns a newly freed block to the base allocator
+when the cap is full. Previously cached blocks stay available until reused or explicitly cleared.
+
+Run the local sweep with a Python environment containing faster-whisper and the instrumented
+CT2 library. On Windows the benchmark uses psutil for peak working set. The driver uses fresh
+processes, checks output tokens, separates load, warm-up and inference in the diagnostic traces,
+and interleaves untraced timing trials across caps. The output includes raw traces, per-phase
+size-class reports, individual timings, and `results.html` with median real-time factors and
+peak RSS by model and cap. Repeated sweeps into an existing directory use a fresh run subdirectory.
+
+```sh
+python tools/allocator/sweep_whisper.py --small /models/whisper-small \
+  --medium /models/whisper-medium --audio english.wav --threads 8 --output whisper-stats
+```
+
+## Local Whisper small and medium CPU measurements
+
+AMD Ryzen AI MAX+ PRO 395, eight pinned physical cores, one worker, INT8 weights and FP32
+activations, greedy English decoding, no VAD or timestamps. Both multilingual models processed
+the same 30 seconds of 16 kHz LibriSpeech audio. Each timing process ran one warm-up and two
+measured transcriptions. The table gives medians across three fresh, interleaved processes.
+Traces were collected separately. Output tokens matched across all caps for each model.
+
+| Cap (MiB) | Small speed (× real time) | Small peak RSS (MiB) | Small eligible byte hit rate | Medium speed (× real time) | Medium peak RSS (MiB) | Medium eligible byte hit rate |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 31.36 | 633 | 0.0% | 11.32 | 1,593 | 0.0% |
+| 64 | 29.56 | 707 | 36.2% | 10.76 | 1,610 | 31.7% |
+| 128 | 29.60 | 738 | 54.8% | 11.66 | 1,610 | 46.1% |
+| 256 | 39.16 | 771 | 95.2% | 13.32 | 1,611 | 75.5% |
+| 512 | 35.04 | 783 | 100.0% | 13.35 | 1,670 | 98.0% |
+| 1024 | 38.55 | 783 | 100.0% | 12.06 | 1,661 | 100.0% |
+
+The smallest tested caps within 5% of the fastest median were 256 MiB for small
+and 256 MiB for medium. This criterion applies to this clip and concurrency.
+Peak process RSS includes model construction. Timed inference starts after warm-up. Individual
+process speeds varied: small at 256 MiB ranged from 11.31× to 39.49×, and medium at 256 MiB
+ranged from 8.63× to 13.54×. Separate 256 MiB diagnostic processes reproduced the replayed
+allocation counts, cache hits, cap rejections and peak held bytes for both models.
+
+| Model | Live requested after load (MiB) | Peak live requested in inference (MiB) | Peak rounded live in inference (MiB) | Peak live + idle in inference (MiB) | Idle after inference (MiB) |
+|---|---:|---:|---:|---:|---:|
+| Small | 243 | 378 | 412 | 643 | 378 |
+| Medium | 751 | 1,057 | 1,231 | 1,620 | 704 |
+
+The memory table uses the observed 1,024 MiB cache trace. The lower-cap hit rates are trace
+replays. At 1,024 MiB all eligible inference requests hit for both models. Whisper small had
+7,646 eligible requests out of 74,288 over the two measured passes. Medium had 24,156 out
+of 144,922. The remaining requests fell below the cache threshold.
+
+## CPU cache policy experiments at a fixed 1,024 MiB cap
+
+The reference is the exact-size-class CT2 cache over `MklAllocator`, with no per-class
+limit and cache admission disabled during model load. The two native alternatives
+admit at most 8 or 32 idle blocks per rounded size class. The global cap still applies.
+The per-class limit is a single check on free.
+
+Tests ran locally on Linux on the AMD Ryzen AI MAX+ PRO 395. The Gemma workloads used
+20 release-gate SQuAD prompts, eight warm-up inputs, batches of up to eight, and two
+pinned physical cores per process. Whisper used the same 30-second clip as above and
+eight pinned physical cores. INT8 uses FP32 activations. Native latency and RSS are
+medians of three fresh uninstrumented processes per setting. Workloads ran concurrently
+on separate core sets. Output token hashes matched within each workload and precision.
+RSS includes model load and runtime memory. Allocator time is summed across allocation
+and free calls in one separate instrumented process per setting and includes model
+load and warm-up.
+
+| Workload | Baseline inference (s) | 8 blocks latency | 32 blocks latency | Baseline RSS (MiB) | 8 blocks RSS | 32 blocks RSS | 8 blocks allocator time | 32 blocks allocator time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Gemma 3 INT8 | 122.26 | −9.3% | +7.4% | 2,843 | +27.5% | +0.5% | −72.4% | +1.9% |
+| Gemma 3 FP32 | 201.34 | −38.2% | −29.5% | 3,439 | −0.9% | +2.4% | Pending | Pending |
+| T5Gemma 2 INT8 | 70.80 | −9.8% | −26.2% | 3,044 | −3.0% | +7.4% | +19.7% | +2.6% |
+| T5Gemma 2 FP32 | 92.69 | +29.5% | +8.3% | 4,090 | −8.6% | +0.3% | −11.8% | −8.4% |
+| Whisper medium INT8 | 3.06 | +5.9% | −7.7% | 1,698 | −5.1% | −2.8% | +16.9% | +23.5% |
+| Whisper small INT8 | 0.95 | +0.1% | +1.0% | 783 | −5.0% | <0.1% lower | +5.1% | +10.0% |
+
+Percentages compare each policy with the reference at the same cap. Whisper latency
+is per transcription pass. All uninstrumented trials are complete. The Gemma 3 FP32
+8-block allocator timing was 358.88 ms. The other two instrumented readings were
+pending when this table was recorded. Repeat isolated trials before attributing the
+largest latency differences to the cache policy, especially where lifetime allocator
+time and inference latency moved in opposite directions.
+
+### Replay screen
+
+Nine alternatives were replayed against the same six allocation traces and exact-class
+reference. Replay measures calls and bytes reaching the base allocator and peak
+allocator-held capacity. It models cache decisions and provides no timing measurements.
+
+| Candidate | Replay result at 1,024 MiB |
+|---|---|
+| Maximum 8 idle blocks per class | Base-allocated bytes fell about 97% for Gemma 3 and 61–69% for T5Gemma 2. They rose for both Whisper workloads. |
+| Maximum 32 idle blocks per class | Base-allocated bytes fell 41–49% for T5Gemma 2 and 8–12% for Gemma 3. They rose 81% for Whisper medium. |
+| Exact lookup followed by the next larger class | Base-allocated bytes fell 77.8% for T5Gemma 2 FP32 and 44.6% for INT8. The change for Gemma 3 was below 1%. |
+| Raise the minimum eligible size to 64 KiB, 256 KiB, or 1 MiB | Increased base allocation calls in all six cases. Byte results varied by workload. |
+| Reserve 25% or 50% of capacity for blocks at least 4 MiB | Small gains in some cases. The 50% reservation increased base-allocated bytes for both T5Gemma precisions. |
+| Evict smaller idle blocks to admit a larger block | Reduced base-allocated bytes for Gemma 3 FP32 by 60.3% while increasing allocation calls by 75.0%. Both measures worsened for T5Gemma. |
+
+At 256 MiB, Gemma 3 reused 86.2% of eligible FP32 requests and 89.8% of eligible
+INT8 requests. Those hits served only 3.7% and 6.6% of all requested bytes, respectively.
+Use both counters to locate misses and measure inference latency and RSS to choose a
+policy. Keep the current global default. Neither per-class limit improved all six
+workloads, and more complex policies have only replay evidence.
+
+### Lessons from other inference engines
+
+- **llama.cpp / ggml** plans storage from graph lifetimes. It can reuse a free span after the last consumer and view are finished. [Graph allocator](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-alloc.c)
+- **ONNX Runtime** has a best-fit arena with splitting and coalescing. Sequential execution can also reuse a memory pattern for matching input shapes. [Arena implementation](https://github.com/microsoft/onnxruntime/blob/main/onnxruntime/core/framework/bfc_arena.cc), [memory-pattern API](https://onnxruntime.ai/docs/api/c/struct_ort_api.html)
+- **OpenVINO CPU** can reuse an inference request's output buffer and switches buffers when the existing storage also backs a live input. [CPU inference request](https://github.com/openvinotoolkit/openvino/blob/master/src/plugins/intel_cpu/src/infer_request.cpp)
+
+For CT2, trace the repeated 20–24 MiB T5Gemma allocation misses to their call sites.
+If a small number of short-lived temporaries dominate, try grow-on-demand scratch
+storage owned by each worker. Reuse storage only across non-overlapping lifetimes,
+and check aliasing, retention after a large request, output equality with variable
+shapes and worker counts, and peak RSS. The smallest allocator-only follow-up is
+exact lookup followed by one larger class. Retain each block's original capacity
+on free and measure the effect on latency and memory before adopting it.
+
 ## Results (this machine only)
 
 Intel i9-9880H (AVX2, no AVX512/VNNI), macOS (Darwin 25.5), 8 threads, Whisper int8, greedy, English, no timestamps,

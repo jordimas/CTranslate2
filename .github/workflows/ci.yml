@@ -173,6 +173,8 @@ jobs:
         include:
           - os: ubuntu-22.04-arm
             backend: openblas
+          - os: macos-15
+            backend: ruy
     steps:
       - uses: actions/checkout@v5
         with:
@@ -220,7 +222,6 @@ jobs:
           tests/ctranslate2_test tests/data
 
   build-and-test-mps:
-    if: false  # temporarily disabled: no macOS runners
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -326,6 +327,10 @@ jobs:
         include:
         - os: ubuntu-22.04-arm
           arch: aarch64
+        - os: macos-15
+          arch: arm64
+        - os: macos-15-intel
+          arch: x86_64
 
     steps:
       - uses: actions/checkout@v5
@@ -442,6 +447,10 @@ jobs:
           - os: windows-2022
             artifact_pattern: python-wheels-Windows-auto64
             wheel_pattern: "*cp312*win*amd64.whl"
+
+          - os: macos-15
+            artifact_pattern: python-wheels-macOS-arm64
+            wheel_pattern: "*cp312*macosx*arm64.whl"
 
           - os: ubuntu-24.04
             artifact_pattern: rocm-python-wheels-Linux

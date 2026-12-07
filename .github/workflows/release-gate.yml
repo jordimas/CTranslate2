@@ -20,6 +20,11 @@ jobs:
             base_allocator: AlignedAllocator
             artifact: python-wheels-Linux-aarch64
             wheel: "*-cp312-cp312-manylinux*aarch64.whl"
+          - os: macos-15
+            device: cpu
+            base_allocator: AlignedAllocator
+            artifact: python-wheels-macOS-arm64
+            wheel: "*-cp312-cp312-macosx*arm64.whl"
           # Disabled: the 4.9.0 baseline crashes on t5gemma_generation with
           # "MPS pointer is not backed by a registered Metal buffer".
           # - os: macos-15

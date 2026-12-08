@@ -13,6 +13,13 @@ import ctranslate2
 Boolean environment variables can be enabled with `"1"` or `"true"`.
 ```
 
+## `CT2_CPU_ALLOCATOR_CACHE_MB`
+
+Set the maximum amount of freed CPU buffer memory to retain for reuse, in MiB.
+The default is `512` on macOS and `0` (disabled) on Linux and Windows. Set it
+to `0` to disable caching, or up to `1024` MiB to enable or increase it. This
+setting applies only to CPU allocations.
+
 ## `CT2_CUDA_ALLOCATOR`
 
 Allocating memory on the GPU with `cudaMalloc` is costly and is best avoided in high-performance code. For this reason CTranslate2 integrates caching allocators which enable a fast reuse of previously allocated buffers. The following allocators are integrated:

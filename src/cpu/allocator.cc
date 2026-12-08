@@ -7,10 +7,7 @@
 #  include <cstdlib>
 #endif
 
-#include <mutex>
 #include <new>
-#include <unordered_map>
-#include <vector>
 
 #include "env.h"
 
@@ -91,90 +88,74 @@ namespace ctranslate2 {
     };
 #endif
 
-    // Keeps freed large blocks for reuse: returning them to the system on every free and
-    // faulting the pages back in on the next allocation is expensive for the many
-    // temporary tensors of a decoding step. The block size is stored in a header.
-    class CachingAllocator : public Allocator {
-    public:
-      CachingAllocator(Allocator& base, size_t max_cached_bytes)
-        : _base(base)
-        , _max_cached_bytes(max_cached_bytes)
-      {
+    CachingAllocator::CachingAllocator(Allocator& base, size_t max_cached_bytes)
+      : _base(base)
+      , _max_cached_bytes(max_cached_bytes)
+    {
+    }
+
+    void* CachingAllocator::allocate(size_t size, int device_index) {
+      size += header_size;
+      if (size >= min_cached_size) {
+        // Round up to 4 sizes per power of 2 so that growing tensors can reuse blocks.
+        size_t step = 1;
+        while (step * 8 <= size)
+          step *= 2;
+        size = (size + step - 1) / step * step;
       }
 
-      void* allocate(size_t size, int device_index) override {
-        size += header_size;
-        if (size >= min_cached_size) {
-          // Round up to 4 sizes per power of 2 so that growing tensors can reuse blocks.
-          size_t step = 1;
-          while (step * 8 <= size)
-            step *= 2;
-          size = (size + step - 1) / step * step;
+      void* block = nullptr;
+      if (size >= min_cached_size) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        auto& blocks = _free_blocks[size];
+        if (!blocks.empty()) {
+          block = blocks.back();
+          blocks.pop_back();
+          _cached_bytes -= size;
         }
+      }
+      if (!block) {
+        try {
+          block = _base.allocate(size, device_index);
+        } catch (const std::bad_alloc&) {
+          clear_cache();
+          block = _base.allocate(size, device_index);
+        }
+      }
 
-        void* block = nullptr;
-        if (size >= min_cached_size) {
-          std::lock_guard<std::mutex> lock(_mutex);
-          auto& blocks = _free_blocks[size];
-          if (!blocks.empty()) {
-            block = blocks.back();
-            blocks.pop_back();
-            _cached_bytes -= size;
-          }
-        }
-        if (!block) {
+      *static_cast<size_t*>(block) = size;
+      return static_cast<char*>(block) + header_size;
+    }
+
+    void CachingAllocator::free(void* ptr, int device_index) {
+      void* block = static_cast<char*>(ptr) - header_size;
+      const size_t size = *static_cast<size_t*>(block);
+      if (size >= min_cached_size && cache_on_free_disable_depth == 0) {
+        std::lock_guard<std::mutex> lock(_mutex);
+        if (_cached_bytes + size <= _max_cached_bytes) {
           try {
-            block = _base.allocate(size, device_index);
+            _free_blocks[size].push_back(block);
+            _cached_bytes += size;
+            return;
           } catch (const std::bad_alloc&) {
-            clear_cache();
-            block = _base.allocate(size, device_index);
+            // If the free list cannot grow, release the block to the base allocator below.
           }
         }
-
-        *static_cast<size_t*>(block) = size;
-        return static_cast<char*>(block) + header_size;
       }
+      _base.free(block, device_index);
+    }
 
-      void free(void* ptr, int device_index) override {
-        void* block = static_cast<char*>(ptr) - header_size;
-        const size_t size = *static_cast<size_t*>(block);
-        if (size >= min_cached_size && cache_on_free_disable_depth == 0) {
-          std::lock_guard<std::mutex> lock(_mutex);
-          if (_cached_bytes + size <= _max_cached_bytes) {
-            try {
-              _free_blocks[size].push_back(block);
-              _cached_bytes += size;
-              return;
-            } catch (const std::bad_alloc&) {
-              // If the free list cannot grow, release the block to the base allocator below.
-            }
-          }
-        }
-        _base.free(block, device_index);
+    void CachingAllocator::clear_cache() {
+      {
+        std::lock_guard<std::mutex> lock(_mutex);
+        for (auto& pair : _free_blocks)
+          for (void* block : pair.second)
+            _base.free(block, -1);
+        _free_blocks.clear();
+        _cached_bytes = 0;
       }
-
-      void clear_cache() override {
-        {
-          std::lock_guard<std::mutex> lock(_mutex);
-          for (auto& pair : _free_blocks)
-            for (void* block : pair.second)
-              _base.free(block, -1);
-          _free_blocks.clear();
-          _cached_bytes = 0;
-        }
-        _base.clear_cache();
-      }
-
-    private:
-      static constexpr size_t header_size = 64;  // Keeps the user pointer aligned.
-      static constexpr size_t min_cached_size = 16 * 1024;
-
-      Allocator& _base;
-      const size_t _max_cached_bytes;
-      std::mutex _mutex;
-      std::unordered_map<size_t, std::vector<void*>> _free_blocks;
-      size_t _cached_bytes = 0;
-    };
+      _base.clear_cache();
+    }
 
   }
 

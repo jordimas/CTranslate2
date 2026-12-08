@@ -68,7 +68,7 @@ jobs:
           --candidate-wheel-pattern "candidate-wheels/$CANDIDATE_WHEEL_PATTERN"
           --baseline-wheel "$(ls candidate-wheels/$CANDIDATE_WHEEL_PATTERN)"
           --baseline-env CT2_CPU_ALLOCATOR_CACHE_MB=0
-          --candidate-env CT2_CPU_ALLOCATOR_CACHE_MB=1024
+          --candidate-env CT2_CPU_ALLOCATOR_CACHE_MB=512
           --allocator-report "allocator-${{ matrix.os }}.json"
           --cpu-base-allocator "${{ matrix.base_allocator }}"
           --limit 20 --bleu-limit 500 --device ${{ matrix.device }}

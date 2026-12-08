@@ -9,7 +9,7 @@ MKL build setting selects the base allocator, even on a machine that uses oneDNN
 |---|---|---|
 | CPU with MKL | `MklAllocator` | A build with `WITH_MKL=ON` uses `mkl_malloc` and `mkl_free` with 64-byte alignment. |
 | CPU without MKL | `AlignedAllocator` | Uses `posix_memalign` and `free` on POSIX, or `_aligned_malloc` and `_aligned_free` on Windows. Alignment is 64 bytes. |
-| CPU cache added by PR #13 | `CachingAllocator` | Wraps the compiled CPU base allocator. `CT2_CPU_ALLOCATOR_CACHE_MB=0` uses the base directly. A positive value sets the cache cap in MiB. The PR defaults to 1,024 MiB on macOS and 0 on Linux and Windows. |
+| CPU cache added by PR #13 | `CachingAllocator` | Wraps the compiled CPU base allocator. `CT2_CPU_ALLOCATOR_CACHE_MB=0` uses the base directly. A positive value sets the cache cap in MiB. The PR defaults to 512 MiB on macOS and 0 on Linux and Windows. |
 | NVIDIA CUDA | `cuda_malloc_async` or `cub_caching` | Defaults to CUDA's stream-ordered allocator with CUDA 11.2+ and memory-pool support on every visible GPU. Otherwise it uses CUB. Select with `CT2_CUDA_ALLOCATOR`. |
 | AMD ROCm/HIP | `cub_caching` (hipCUB) or `cuda_malloc_async` (HIP runtime) | Defaults to hipCUB. The async option uses `hipMallocAsync` on supported non-Windows builds and devices. |
 | Apple Metal/MPS | `MPSAllocator` | Allocates shared-storage Metal buffers and releases them through the MPS backend. |
@@ -36,12 +36,12 @@ fp32 cross-attention tensors). On macOS, `free` of a large block goes to libmall
   grow a little each step (KV cache, growing sequences) still hit the same bucket.
 - The block size is stored in a 64-byte header in front of the user pointer (keeps 64-byte alignment), so
   `free` needs no lookup table.
-- The cache is bounded: `CT2_CPU_ALLOCATOR_CACHE_MB` (default 1024). Blocks freed beyond the cap go to the
+- The cache is bounded: `CT2_CPU_ALLOCATOR_CACHE_MB` (512 MiB by default on macOS). Blocks freed beyond the cap go to the
   base allocator. `0` disables the cache and `get_allocator<Device::CPU>()` returns the base allocator directly (no header, no rounding).
   Default: 1024 on macOS, 0 elsewhere (the Linux measurements below showed no speedup and +0.6-0.9 GB RSS).
 - `clear_cache()` releases all cached blocks, then calls the base `clear_cache()`.
 - One mutex protects the free lists. It is only taken for blocks >= 16 KB.
-- Built on all platforms. Linux and Windows users opt in with `CT2_CPU_ALLOCATOR_CACHE_MB=1024` (or another value).
+- Built on all platforms. Linux and Windows users opt in with `CT2_CPU_ALLOCATOR_CACHE_MB=512` (or another value).
 
 Not covered: no splitting or coalescing (unlike ONNX Runtime's BFC arena), no per-thread caches.
 
@@ -320,7 +320,7 @@ The cache is built everywhere; it is off by default outside macOS. Run the same 
 
 ```
 CT2_CPU_ALLOCATOR_CACHE_MB=0    python bench.py   # baseline (base allocator)
-CT2_CPU_ALLOCATOR_CACHE_MB=1024 python bench.py   # caching
+CT2_CPU_ALLOCATOR_CACHE_MB=512 python bench.py   # caching
 ```
 
 Alternate the two runs several times, take medians, and run the baseline twice to measure noise.

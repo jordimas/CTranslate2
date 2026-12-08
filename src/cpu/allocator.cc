@@ -187,10 +187,10 @@ namespace ctranslate2 {
     static cpu::AlignedAllocator base_allocator(alignment);
 #endif
     // CT2_CPU_ALLOCATOR_CACHE_MB: maximum size of the cache of freed blocks in MB.
-    // 0 disables the cache and uses the base allocator directly. The default is 1024 on macOS,
+    // 0 disables the cache and uses the base allocator directly. The default is 512 MiB on macOS,
     // where freed large blocks are returned to the OS, and 0 (opt-in) on other platforms.
 #ifdef __APPLE__
-    constexpr int default_cache_mb = 1024;
+    constexpr int default_cache_mb = 512;
 #else
     constexpr int default_cache_mb = 0;
 #endif

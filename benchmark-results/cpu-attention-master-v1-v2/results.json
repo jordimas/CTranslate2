@@ -1,0 +1,706 @@
+[
+  {
+    "model": "medium",
+    "compute_type": "int8_float32",
+    "pair": 1,
+    "order": [
+      "master",
+      "v1",
+      "v2"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          33.24485601699962
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          32.413624578000054
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          32.46845874700011
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "medium",
+    "compute_type": "int8_float32",
+    "pair": 2,
+    "order": [
+      "v2",
+      "v1",
+      "master"
+    ],
+    "outputs": {
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          32.639062024999475
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          32.81384030299978
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          33.61912520199985
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "medium",
+    "compute_type": "int8_float32",
+    "pair": 3,
+    "order": [
+      "master",
+      "v2",
+      "v1"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          33.40456145100052
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          32.5303001100001
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          32.790056355999695
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "medium",
+    "compute_type": "int8_float32",
+    "pair": 4,
+    "order": [
+      "v1",
+      "v2",
+      "master"
+    ],
+    "outputs": {
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          33.58707348400094
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          33.402899537999474
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Linnell's pictures are a sort of up guards and Adam paintings, and Mason's exquisite idles are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth, and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          33.894957409998824
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "medium",
+    "compute_type": "float32",
+    "pair": 1,
+    "order": [
+      "master",
+      "v1",
+      "v2"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.59852376800154
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          50.96283039800073
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.06077311700028
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "medium",
+    "compute_type": "float32",
+    "pair": 2,
+    "order": [
+      "v2",
+      "v1",
+      "master"
+    ],
+    "outputs": {
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.21927804400002
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          50.887003538999124
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.824964384999475
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "medium",
+    "compute_type": "float32",
+    "pair": 3,
+    "order": [
+      "master",
+      "v2",
+      "v1"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.638885517000745
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.12803343400083
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.3353246709994
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "medium",
+    "compute_type": "float32",
+    "pair": 4,
+    "order": [
+      "v1",
+      "v2",
+      "master"
+    ],
+    "outputs": {
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.48359643799995
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          50.802528029000314
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Layton's work is really Greek after all and can discover in it but little of rocky Ithaca. Lanell's pictures are a sort of up guards and Adam paintings and Mason's exquisite idylls are as national as a jingo poem. Mr. Birkett Foster's landscapes smile at one much in the same way that Mr. Carcar used to flash his teeth and Mr. John Collier gives his sitter a cheerful slap in the back before he says, like a shampooer in a",
+        "audio_seconds": 60.0,
+        "times": [
+          51.24032525199982
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "int8_float32",
+    "pair": 1,
+    "order": [
+      "master",
+      "v1",
+      "v2"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          99.2494510409997
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          95.22454628099877
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          95.87805880900123
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "int8_float32",
+    "pair": 2,
+    "order": [
+      "v2",
+      "v1",
+      "master"
+    ],
+    "outputs": {
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          96.29044890200021
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          95.13523607999923
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          97.27613717799977
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "int8_float32",
+    "pair": 3,
+    "order": [
+      "master",
+      "v2",
+      "v1"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          99.58628058300019
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          96.43021000599947
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          95.48007780400076
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "int8_float32",
+    "pair": 4,
+    "order": [
+      "v1",
+      "v2",
+      "master"
+    ],
+    "outputs": {
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          94.68450013000074
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          96.2467484989993
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron. In fact, he says, like a champagne cooer in a cauldron.",
+        "audio_seconds": 60.0,
+        "times": [
+          98.73643230000016
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "float32",
+    "pair": 1,
+    "order": [
+      "master",
+      "v1",
+      "v2"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          145.10830116100078
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          142.5703499709998
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          142.97809267500088
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "float32",
+    "pair": 2,
+    "order": [
+      "v2",
+      "v1",
+      "master"
+    ],
+    "outputs": {
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          147.5606126849998
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          147.30429716399885
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          149.9853073389986
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "float32",
+    "pair": 3,
+    "order": [
+      "master",
+      "v2",
+      "v1"
+    ],
+    "outputs": {
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          145.52583627399872
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          144.90293788099916
+        ]
+      },
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          142.56177962100082
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  },
+  {
+    "model": "large-v3",
+    "compute_type": "float32",
+    "pair": 4,
+    "order": [
+      "v1",
+      "v2",
+      "master"
+    ],
+    "outputs": {
+      "v1": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          146.50410284499958
+        ]
+      },
+      "v2": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          145.7117535289999
+        ]
+      },
+      "master": {
+        "text": "Mr. Quilter is the apostle of the middle classes, and we are glad to welcome his gospel. Nor is Mr. Quilter's manner less interesting than his matter. He tells us that at this festive season of the year, with Christmas and roast beef looming before us, similes drawn from eating and its results occur most readily to the mind. He has grave doubts whether Sir Frederick Leighton's work is really Greek after all, and can discover in it but little of rocky Ithaca. Lynell's pictures are a sort of Upgards and Adam paintings, and Mason's exquisite idylls are as national as a django poem. Mr. Burkett Foster's landscapes smile at one much in the same way that Mr. Carker used to flash his teeth. And Mr. John Collier gives his sitter a cheerful slap on the back before he says, like a champagne cooler in a . . .",
+        "audio_seconds": 60.0,
+        "times": [
+          145.56994989699888
+        ]
+      }
+    },
+    "identical": true,
+    "comparisons": {
+      "v1": {
+        "identical": true,
+        "wer": 0.0
+      },
+      "v2": {
+        "identical": true,
+        "wer": 0.0
+      }
+    }
+  }
+]

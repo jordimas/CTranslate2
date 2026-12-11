@@ -626,7 +626,10 @@ namespace ctranslate2 {
                                   dim_t depth,
                                   bool shift_to_uint8,
                                   const RoundFunc& round_func) {
-      parallel_for(0, batch_size, 1, [&](dim_t begin, dim_t end) {
+      // Small batches do not amortize the cost of parallel execution.
+      const dim_t grain_size = batch_size <= 8 && batch_size * depth <= 65536
+        ? batch_size : dim_t(1);
+      parallel_for(0, batch_size, grain_size, [&](dim_t begin, dim_t end) {
         for (dim_t i = begin; i < end; ++i) {
           const auto offset = i * depth;
           const auto* src = x + offset;
@@ -730,7 +733,9 @@ namespace ctranslate2 {
                                             float* y,
                                             const float* bias,
                                             const ops::ActivationType* activation_type) {
-      parallel_for(0, n, 1, [&](dim_t begin, dim_t end) {
+      // Keep small output conversions on the calling thread.
+      const dim_t grain_size = n <= 8 && n * m <= 8192 ? n : dim_t(1);
+      parallel_for(0, n, grain_size, [&](dim_t begin, dim_t end) {
         for (dim_t i = begin; i < end; ++i) {
           const int32_t* c_row = c + i * m;
           float* y_row = y + i * m;

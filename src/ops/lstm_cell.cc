@@ -1,8 +1,10 @@
 #include "ctranslate2/ops/lstm_cell.h"
 
+#include <limits>
 #include <stdexcept>
 
 #include "device_dispatch.h"
+#include "storage_view_overlap.h"
 
 namespace ctranslate2 {
   namespace ops {
@@ -17,26 +19,39 @@ namespace ctranslate2 {
                               StorageView& h,
                               StorageView& c) const {
 
-      if (x.device() != h_prev.device() || x.device() != c_prev.device()
-          || x.device() != w_ih.device() || x.device() != w_hh.device()
-          || x.device() != b_ih.device() || x.device() != b_hh.device()
-          || x.device() != h.device() || x.device() != c.device())
-        throw std::invalid_argument("LSTMCell requires all tensors on the same device");
+      const StorageView* tensors[] = {&x, &h_prev, &c_prev, &w_ih, &w_hh, &b_ih, &b_hh, &h, &c};
+      for (const auto* tensor : tensors) {
+        if (tensor->device() != x.device() || tensor->device_index() != x.device_index()
+            || tensor->dtype() != DataType::FLOAT32)
+          throw std::invalid_argument("LSTMCell requires float32 tensors on the same device");
+      }
 
-      if (x.device_index() != h_prev.device_index() || x.device_index() != c_prev.device_index()
-          || x.device_index() != w_ih.device_index() || x.device_index() != w_hh.device_index()
-          || x.device_index() != b_ih.device_index() || x.device_index() != b_hh.device_index()
-          || x.device_index() != h.device_index() || x.device_index() != c.device_index())
-        throw std::invalid_argument("LSTMCell requires all tensors to use the same device_index");
+      if (x.rank() != 2 || h_prev.rank() != 2 || c_prev.shape() != h_prev.shape()
+          || x.dim(0) != h_prev.dim(0))
+        throw std::invalid_argument("LSTMCell expects [batch, input_size] and matching "
+                                    "[batch, hidden_size] states");
 
-      const dim_t batch = x.dim(0);        // first dim of x [batch, input_size]
-      const dim_t input_size = x.dim(1);   // second dim of x
+      const dim_t hidden = h_prev.dim(1);
+      if (hidden > std::numeric_limits<dim_t>::max() / 4)
+        throw std::invalid_argument("LSTMCell gate count overflows dim_t");
+      const dim_t gates = 4 * hidden;
+      if (w_ih.shape() != Shape{gates, x.dim(1)} || w_hh.shape() != Shape{gates, hidden})
+        throw std::invalid_argument("LSTMCell expects weights [4 * hidden_size, input_size] "
+                                    "and [4 * hidden_size, hidden_size]");
+      if (b_ih.shape() != Shape{gates} || b_hh.shape() != b_ih.shape())
+        throw std::invalid_argument("LSTMCell expects biases [4 * hidden_size]");
 
-      if (batch != h_prev.dim(0) || batch != c_prev.dim(0))
-        throw std::invalid_argument("LSTMCell requires h_prev and c_prev to use the same batch size as x");
-
-      if (input_size != w_ih.dim(1))
-        throw std::invalid_argument("LSTMCell requires x and w_ih to use the same input size");
+      if (&h == &c || storage_views_overlap(h, c))
+        throw std::invalid_argument("LSTMCell outputs must not overlap");
+      for (const auto* input : {&x, &w_ih, &w_hh, &b_ih, &b_hh}) {
+        if (input_aliases_output(*input, h) || input_aliases_output(*input, c))
+          throw std::invalid_argument("LSTMCell outputs must not overlap input, weights or biases");
+      }
+      // Only exact in-place updates are safe. Shifted views can overwrite unread state.
+      if (input_aliases_output(h_prev, c) || input_aliases_output(c_prev, h)
+          || (input_aliases_output(h_prev, h) && h_prev.buffer() != h.buffer())
+          || (input_aliases_output(c_prev, c) && c_prev.buffer() != c.buffer()))
+        throw std::invalid_argument("LSTMCell only supports in-place h_prev to h and c_prev to c");
 
       const ScopedDeviceSetter setter(x.device(), x.device_index());
       DEVICE_DISPATCH(x.device(),

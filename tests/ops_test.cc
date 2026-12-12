@@ -2892,6 +2892,46 @@ TEST_P(OpDeviceTest, LSTMCell) {
   expect_storage_eq(c, expected_c, 1e-5f);
 }
 
+TEST(OpTest, LSTMCellRejectsInvalidShapesBeforeResize) {
+  StorageView x({1, 3}, 0.f), state({1, 2}, 0.f);
+  StorageView wi({8, 3}, 0.f), wh({8, 2}, 0.f), bias({8}, 0.f);
+  StorageView h({1}, 1.f), c({1}, 2.f);
+  const ops::LSTMCell cell;
+  StorageView flat({3}, 0.f), short_state({1, 1}, 0.f), short_bias({7}, 0.f);
+  StorageView short_wi({7, 3}, 0.f), short_wh({7, 2}, 0.f);
+  EXPECT_THROW(cell(flat, state, state, wi, wh, bias, bias, h, c), std::invalid_argument);
+  EXPECT_THROW(cell(x, flat, state, wi, wh, bias, bias, h, c), std::invalid_argument);
+  EXPECT_THROW(cell(x, state, short_state, wi, wh, bias, bias, h, c), std::invalid_argument);
+  EXPECT_THROW(cell(x, state, state, short_wi, wh, bias, bias, h, c), std::invalid_argument);
+  EXPECT_THROW(cell(x, state, state, wi, short_wh, bias, bias, h, c), std::invalid_argument);
+  EXPECT_THROW(cell(x, state, state, wi, wh, short_bias, bias, h, c), std::invalid_argument);
+  EXPECT_THROW(cell(x, state, state, wi, wh, bias, short_bias, h, c), std::invalid_argument);
+  EXPECT_EQ(h.shape(), Shape{1});
+  EXPECT_EQ(c.shape(), Shape{1});
+}
+
+TEST(OpTest, LSTMCellRejectsUnsafeOverlap) {
+  StorageView x({1, 2}, 0.f), hp({1, 2}, 0.f), cp({1, 2}, 0.f);
+  StorageView w({8, 2}, 0.f), bias({8}, 0.f), h, c;
+  auto reject = [&](StorageView& out_h, StorageView& out_c) {
+    EXPECT_THROW(ops::LSTMCell()(x, hp, cp, w, w, bias, bias, out_h, out_c),
+                 std::invalid_argument);
+  };
+  reject(h, h);
+  reject(x, c);
+  reject(h, w);
+  reject(bias, c);
+  reject(cp, c);
+  reject(h, hp);
+
+  StorageView storage({3}, 0.f), shifted;
+  h.view(storage.data<float>(), {1, 2});
+  shifted.view(storage.data<float>() + 1, {1, 2});
+  reject(h, shifted);
+  hp.view(storage.data<float>(), {1, 2});
+  reject(shifted, c);
+}
+
 TEST_P(OpDeviceTest, LSTMCellMatchesReference) {
   const Device device = GetParam();
   if (device == Device::MPS)

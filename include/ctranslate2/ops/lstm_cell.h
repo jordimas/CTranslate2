@@ -21,6 +21,9 @@ namespace ctranslate2 {
     //   b_ih    [4 * hidden_size]
     //   b_hh    [4 * hidden_size]
     //   h, c    [batch, hidden_size] (outputs)
+    //
+    // h and c may overwrite h_prev and c_prev respectively at the same address.
+    // No other output overlap is supported.
     class LSTMCell : public Op {
     public:
       void operator()(const StorageView& x,

@@ -313,11 +313,7 @@ class ModelConfig(FrozenAttr, metaclass=FrozenMeta):
         self.__dict__[key] = value
 
     def save_as_json(self, path):
-        """Saves the configuration as a JSON file.
-
-        The version of CTranslate2 that produced the file is recorded under the
-        ``ctranslate2_version`` key (unless the configuration already sets it).
-        """
+        """Saves the configuration as a JSON file, including the CTranslate2 version."""
         from ctranslate2.version import __version__
 
         data = {"ctranslate2_version": __version__}

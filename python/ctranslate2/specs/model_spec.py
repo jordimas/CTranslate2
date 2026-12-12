@@ -22,7 +22,7 @@ except ImportError:
     torch_is_available = False
 
 OPTIONAL = "__optional"
-CURRENT_BINARY_VERSION = 6
+CURRENT_BINARY_VERSION = 7
 
 ACCEPTED_MODEL_TYPES = (
     "int8",

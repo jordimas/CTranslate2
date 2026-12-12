@@ -2905,7 +2905,7 @@ TEST_P(OpDeviceTest, LSTMCellMatchesReference) {
     const dim_t input = 33, hidden = 70;
     StorageView x({batch, input}), h_prev({batch, hidden}), c_prev({batch, hidden});
     StorageView w_ih({4 * hidden, input}), w_hh({4 * hidden, hidden});
-    StorageView b_ih({4 * hidden}), b_hh({4 * hidden});
+    StorageView b_ih(Shape{4 * hidden}), b_hh(Shape{4 * hidden});
     fill(x, 1); fill(h_prev, 2); fill(c_prev, 3);
     fill(w_ih, 4); fill(w_hh, 5); fill(b_ih, 6); fill(b_hh, 7);
 

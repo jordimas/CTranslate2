@@ -927,6 +927,32 @@ class TestWhisper:
 
     @test_utils.only_on_linux
     @test_utils.on_available_devices
+    def test_transformers_whisper_align_invalid_num_frames(self, tmp_dir, device):
+        model_name = "openai/whisper-tiny.en"
+        converter = ctranslate2.converters.TransformersConverter(model_name)
+        output_dir = str(tmp_dir.join("ctranslate2_model"))
+        output_dir = converter.convert(output_dir)
+
+        model = ctranslate2.models.Whisper(output_dir, device=device)
+
+        encoder_output = ctranslate2.StorageView.from_array(
+            np.zeros((2, 1500, 384), np.float32)
+        )
+        results = model.align(encoder_output, [50257], [[220], [220]], [2200, 3000])
+        assert len(results) == 2
+
+        for invalid_num_frames in ([2200, 3100], [2200, 3001], [3100, 3100]):
+            with pytest.raises(ValueError, match="Invalid num_frames value"):
+                model.align(encoder_output, [50257], [[220], [220]], invalid_num_frames)
+
+        mel_features = ctranslate2.StorageView.from_array(
+            np.zeros((2, 80, 3000), np.float32)
+        )
+        with pytest.raises(ValueError, match="Invalid num_frames value"):
+            model.align(mel_features, [50257], [[220], [220]], [2200, 3001])
+
+    @test_utils.only_on_linux
+    @test_utils.on_available_devices
     def test_transformers_whisper_encode(self, tmp_dir, device):
         import transformers
 
@@ -1749,3 +1775,49 @@ def test_get_rotary_params_keeps_rope_theta_when_scaling_is_set():
     assert scaling_type is None
     assert scaling_factor == 1
     assert rope_theta == 123456.0
+
+
+@test_utils.only_on_linux
+def test_transformers_llama3_rope_scaling(clear_transformers_cache, tmp_dir):
+    import torch
+    import transformers
+
+    model_name = "hf-internal-testing/tiny-random-LlamaForCausalLM"
+    config = transformers.AutoConfig.from_pretrained(model_name)
+    # With head_dim 4 and rope_theta 10000 the two RoPE wavelengths are about 6
+    # and 628 positions: the first is kept, the second is divided by the factor.
+    config.rope_scaling = {
+        "rope_type": "llama3",
+        "rope_theta": 10000.0,
+        "factor": 8.0,
+        "low_freq_factor": 1.0,
+        "high_freq_factor": 4.0,
+        "original_max_position_embeddings": 64,
+    }
+    model = transformers.AutoModelForCausalLM.from_pretrained(model_name, config=config)
+    tokenizer = transformers.AutoTokenizer.from_pretrained(model_name)
+
+    # The random weights barely use position; sharpen attention so that a RoPE
+    # error shows in the logits (about 3e-2 instead of 3e-4).
+    with torch.no_grad():
+        for layer in model.model.layers:
+            layer.self_attn.q_proj.weight.mul_(10)
+            layer.self_attn.k_proj.weight.mul_(10)
+
+    model_dir = str(tmp_dir.join("llama3_rope_model"))
+    model.save_pretrained(model_dir)
+    tokenizer.save_pretrained(model_dir)
+
+    converter = ctranslate2.converters.TransformersConverter(model_dir)
+    output_dir = converter.convert(str(tmp_dir.join("ctranslate2_model")))
+
+    # Past original_max_position_embeddings, where the scaling changes the result.
+    ids = list(range(100, 300))
+    with torch.no_grad():
+        ref_logits = model(torch.tensor([ids])).logits.numpy()
+
+    generator = ctranslate2.Generator(output_dir)
+    logits = np.array(generator.forward_batch([tokenizer.convert_ids_to_tokens(ids)]))
+
+    assert logits.shape == ref_logits.shape
+    np.testing.assert_array_almost_equal(logits, ref_logits)

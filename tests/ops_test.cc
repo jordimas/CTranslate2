@@ -8,6 +8,7 @@
 #include "ctranslate2/layers/attention.h"
 #include "ctranslate2/ops/ops.h"
 #include "ctranslate2/primitives.h"
+#include "ctranslate2/random.h"
 #ifdef CT2_WITH_MPS
 #  include <atomic>
 #  include <chrono>
@@ -1190,6 +1191,62 @@ TEST_P(OpDeviceFPTest, Multinomial) {
     frequency /= num_draws;
 
   expect_storage_eq(StorageView(input.shape(), frequencies), input, 0.05);
+}
+
+TEST_P(OpDeviceTest, MultinomialDeterministicWithSetRandomSeed) {
+  const Device device = GetParam();
+  const StorageView input({32, 16}, 1.f / 16.f, device);
+  StorageView out1(DataType::INT32, device);
+  StorageView out1_next(DataType::INT32, device);
+  StorageView out2(DataType::INT32, device);
+  StorageView out3(DataType::INT32, device);
+
+  set_random_seed(42);
+  ops::Multinomial(1)(input, out1);
+  ops::Multinomial(1)(input, out1_next);
+
+  set_random_seed(42);
+  ops::Multinomial(1)(input, out2);
+
+  set_random_seed(43);
+  ops::Multinomial(1)(input, out3);
+
+  const auto v1 = out1.to_vector<int32_t>();
+  const auto v1_next = out1_next.to_vector<int32_t>();
+  const auto v2 = out2.to_vector<int32_t>();
+  const auto v3 = out3.to_vector<int32_t>();
+
+  EXPECT_EQ(v1, v2);
+  EXPECT_NE(v1, v1_next);
+  EXPECT_NE(v1, v3);
+}
+
+TEST_P(OpDeviceTest, GumbelMaxDeterministicWithSetRandomSeed) {
+  const Device device = GetParam();
+  const StorageView input({16, 16}, 0.f, device);
+  StorageView out1(DataType::INT32, device);
+  StorageView out1_next(DataType::INT32, device);
+  StorageView out2(DataType::INT32, device);
+  StorageView out3(DataType::INT32, device);
+
+  set_random_seed(42);
+  ops::GumbelMax(4)(input, out1);
+  ops::GumbelMax(4)(input, out1_next);
+
+  set_random_seed(42);
+  ops::GumbelMax(4)(input, out2);
+
+  set_random_seed(43);
+  ops::GumbelMax(4)(input, out3);
+
+  const auto v1 = out1.to_vector<int32_t>();
+  const auto v1_next = out1_next.to_vector<int32_t>();
+  const auto v2 = out2.to_vector<int32_t>();
+  const auto v3 = out3.to_vector<int32_t>();
+
+  EXPECT_EQ(v1, v2);
+  EXPECT_NE(v1, v1_next);
+  EXPECT_NE(v1, v3);
 }
 
 TEST_P(OpDeviceFPTest, ReLU) {
@@ -3881,6 +3938,46 @@ TEST_P(OpDeviceTest, ConvTranspose1DValidationPreservesOutput) {
   }
   expect_storage_eq(actual, StorageView({1}, 42.f));
 }
+
+#ifdef CT2_WITH_CUDA
+TEST(OpTest, SoftMaxCUDARowOffsetPast32Bits) {
+  // rows * cols is just past 2^32, as for the attention scores of a long prompt
+  // (batch * heads * query_len * key_len). The row offset must not wrap.
+  const dim_t rows = (dim_t(1) << 20) + 1;
+  const dim_t cols = 4096;
+  StorageView x(DataType::FLOAT16, Device::CUDA);
+  try {
+    x = StorageView({rows, cols}, DataType::FLOAT16, Device::CUDA);  // about 8.6 GB
+  } catch (const std::exception&) {
+    GTEST_SKIP() << "Not enough GPU memory for a softmax input past 2^32 elements.";
+  }
+  x.zero();
+  ops::SoftMax()(x);
+  StorageView last_row(DataType::FLOAT16, Device::CUDA);
+  ops::Slide(0, rows - 1, 1)(x, last_row);
+  const auto values = last_row.to_float32().to(Device::CPU).to_vector<float>();
+  EXPECT_EQ(values, std::vector<float>(cols, 1.f / cols));
+}
+
+TEST(OpTest, AlibiAddCUDARowOffsetPast32Bits) {
+  // Same shape as above, laid out as {batch, heads, query_len, key_len}.
+  const dim_t rows = (dim_t(1) << 20) + 1;
+  const dim_t cols = 4096;
+  StorageView x(DataType::FLOAT16, Device::CUDA);
+  try {
+    x = StorageView({1, 1, rows, cols}, DataType::FLOAT16, Device::CUDA);  // about 8.6 GB
+  } catch (const std::exception&) {
+    GTEST_SKIP() << "Not enough GPU memory for an ALiBi input past 2^32 elements.";
+  }
+  x.zero();
+  const StorageView alibi = StorageView({1, 1, 1, cols}, 1.f).to_float16().to(Device::CUDA);
+  ops::AlibiAdd()(x, alibi, x);
+  StorageView last_row(DataType::FLOAT16, Device::CUDA);
+  ops::Slide(2, rows - 1, 1)(x, last_row);
+  const auto values = last_row.to_float32().to(Device::CPU).to_vector<float>();
+  EXPECT_EQ(values, std::vector<float>(cols, 1.f));
+}
+#endif
 
 INSTANTIATE_TEST_SUITE_P(CPU, OpDeviceTest, ::testing::Values(Device::CPU));
 INSTANTIATE_TEST_SUITE_P(CPU, OpDeviceFPTest,

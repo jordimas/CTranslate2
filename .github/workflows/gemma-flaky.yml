@@ -1,0 +1,63 @@
+name: Gemma2 int8 flaky repro
+
+# Re-runs the Gemma2 INT8 CPU test many times on an already built wheel, so a
+# flakiness check takes minutes instead of the 2h needed to rebuild wheels.
+
+on:
+  push:
+    branches: [ci/gemma-flaky-repro]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id (in this repository) that holds the python-wheels-Linux-auto64 artifact"
+        default: "49096716266"
+
+env:
+  WHEEL_RUN_ID: ${{ github.event.inputs.run_id || '49096716266' }}
+
+jobs:
+  repro:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        transformers: ["latest", "4.57.6"]
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - uses: actions/checkout@v5
+
+      - name: Prepare test environment
+        shell: bash
+        env:
+          TRANSFORMERS_VERSION: ${{ matrix.transformers != 'latest' && matrix.transformers || '' }}
+        run: ./python/tools/prepare_test_environment.sh
+
+      - name: Download Python wheel
+        uses: actions/download-artifact@v7
+        with:
+          name: python-wheels-Linux-auto64
+          run-id: ${{ env.WHEEL_RUN_ID }}
+          github-token: ${{ github.token }}
+          path: .
+
+      - name: Install wheel
+        run: pip install *cp312*manylinux*x86_64.whl
+
+      - name: Show CPU and versions
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -E "^(avx|avx2|avx512[a-z_0-9]*|avx_vnni|amx.*)$" | sort | tr '\n' ' '; echo
+          pip list 2>/dev/null | grep -iE "^(transformers|torch|numpy|ctranslate2) "
+
+      - name: Run Gemma2 and OmniVoice int8 tests (3 times)
+        run: |
+          rc=0
+          for i in 1 2 3; do
+            pytest -q -p no:cacheprovider python/tests/test_gemma_conversion.py \
+              -k "softcap_and_window_scores_and_cached_decode" || rc=1
+          done
+          exit $rc

@@ -1,0 +1,75 @@
+name: Benchmark Ruy vs MKL (Windows x64)
+
+# Compares the int8 GEMM speed of the production backend (MKL) with Ruy on the same runner.
+# Both backends are built and run in one job, interleaved, so CPU differences between runners
+# do not affect the comparison. Manual only (or by pushing the bench-ruy-windows branch).
+on:
+  workflow_dispatch:
+  push:
+    branches: [bench-ruy-windows]
+
+jobs:
+  bench:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # Repeat a few times: GitHub-hosted runners land on different CPU models.
+        os: [windows-2022, windows-2025]
+        attempt: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: CPU info
+        shell: bash
+        run: |
+          powershell -Command "Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors"
+
+      - name: Install MKL
+        shell: bash
+        run: |
+          # Same installer as python/tools/prepare_build_environment_windows.sh
+          curl --netrc-optional -L -nv -o webimage.exe https://registrationcenter-download.intel.com/akdlm/IRC_NAS/1f18901e-877d-469d-a41a-a10f11b39336/intel-oneapi-base-toolkit-2025.3.0.372_offline.exe
+          ./webimage.exe -s -x -f webimage_extracted --log extract.log
+          rm -f webimage.exe || true
+          ./webimage_extracted/bootstrapper.exe -s --action install --components="intel.oneapi.win.mkl.devel" --eula=accept -p=NEED_VS2017_INTEGRATION=0 -p=NEED_VS2019_INTEGRATION=0 --log-dir=.
+
+      - name: Build with MKL
+        shell: bash
+        run: |
+          cmake -S . -B build-mkl -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DWITH_MKL=ON -DBUILD_TESTS=ON -DBUILD_CLI=OFF \
+            -DCMAKE_PREFIX_PATH="C:/Program Files (x86)/Intel/oneAPI/compiler/latest/windows/compiler/lib/intel64_win"
+          cmake --build build-mkl --config Release --target benchmark_ops --parallel
+
+      - name: Build with Ruy
+        shell: bash
+        run: |
+          cmake -S . -B build-ruy -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DWITH_MKL=OFF -DWITH_RUY=ON -DOPENMP_RUNTIME=COMP \
+            -DBUILD_TESTS=ON -DBUILD_CLI=OFF
+          cmake --build build-ruy --config Release --target benchmark_ops --parallel
+
+      - name: Benchmark
+        shell: bash
+        run: |
+          # The MKL runtime DLLs live in the oneAPI install; the CT2 DLL is next to the binaries.
+          MKL_BIN=$(ls -d "C:/Program Files (x86)/Intel/oneAPI/mkl/latest/bin" 2>/dev/null || true)
+          COMP_BIN=$(ls -d "C:/Program Files (x86)/Intel/oneAPI/compiler/latest/bin" 2>/dev/null || true)
+          run_bench() {
+            local name=$1 dir=$2
+            export PATH="$PWD/$dir/Release:$PWD/$dir/bin/Release:$MKL_BIN:$COMP_BIN:$PATH"
+            echo "=== $name $3 ==="
+            "$dir/tests/Release/benchmark_ops.exe" gemm cpu int8 2>&1 | grep -E "avg|error" || echo "$name failed"
+          }
+          for round in 1 2 3; do
+            run_bench mkl build-mkl "round $round"
+            run_bench ruy build-ruy "round $round"
+          done
+          echo "--- float32 reference (the Ruy build also provides float32 GEMM) ---"
+          for name in mkl ruy; do
+            echo "=== $name float32 ==="
+            PATH="$PWD/build-$name/Release:$PWD/build-$name/bin/Release:$MKL_BIN:$COMP_BIN:$PATH" \
+              build-$name/tests/Release/benchmark_ops.exe gemm cpu float32 2>&1 | grep -E "avg" || true
+          done

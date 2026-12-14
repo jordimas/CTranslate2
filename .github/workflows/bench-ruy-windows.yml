@@ -55,8 +55,9 @@ jobs:
         shell: bash
         run: |
           # The MKL runtime DLLs live in the oneAPI install; the CT2 DLL is next to the binaries.
-          MKL_BIN=$(ls -d "C:/Program Files (x86)/Intel/oneAPI/mkl/latest/bin" 2>/dev/null || true)
-          COMP_BIN=$(ls -d "C:/Program Files (x86)/Intel/oneAPI/compiler/latest/bin" 2>/dev/null || true)
+          # libiomp5md.dll is in oneAPI/<version>/bin (see prepare_build_environment_windows.sh).
+          MKL_BIN="C:/Program Files (x86)/Intel/oneAPI/2025.3/bin"
+          COMP_BIN="C:/Program Files (x86)/Intel/oneAPI/compiler/latest/bin"
           run_bench() {
             local name=$1 dir=$2
             export PATH="$PWD/$dir/Release:$PWD/$dir/bin/Release:$MKL_BIN:$COMP_BIN:$PATH"
@@ -73,4 +74,68 @@ jobs:
             echo "=== $name float32 ==="
             PATH="$PWD/build-$name/Release:$PWD/build-$name/bin/Release:$MKL_BIN:$COMP_BIN:$PATH" \
               build-$name/tests/Release/benchmark_ops.exe gemm cpu float32 2>&1 | grep -E "avg" || true
+          done
+
+  # Production path: the wheel published on PyPI (MKL + oneDNN) against a wheel built from this
+  # source with Ruy, running a real Whisper model through the Python API. The PyPI wheel is a
+  # different version than this source, so read it together with the MKL source build above.
+  wheel:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: CPU info
+        shell: bash
+        run: |
+          powershell -Command "Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors"
+
+      - name: Download models
+        shell: bash
+        run: |
+          pip install huggingface_hub
+          for size in tiny small; do
+            python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-$size', local_dir='models/$size')"
+          done
+
+      - name: Install the production wheel from PyPI
+        shell: bash
+        run: |
+          python -m venv venv-prod
+          venv-prod/Scripts/python -m pip install ctranslate2 numpy
+
+      - name: Build a Ruy wheel from source
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_INSTALL_PREFIX="$PWD/install" \
+            -DWITH_MKL=OFF -DWITH_RUY=ON -DOPENMP_RUNTIME=COMP -DBUILD_CLI=OFF
+          cmake --build build --config Release --target install --parallel
+          cp install/bin/ctranslate2.dll python/ctranslate2/
+          cp README.md python/
+          python -m venv venv-ruy
+          venv-ruy/Scripts/python -m pip install -r python/install_requirements.txt wheel setuptools numpy
+          cd python
+          CTRANSLATE2_ROOT="$(cygpath -w "$GITHUB_WORKSPACE/install")" ../venv-ruy/Scripts/python setup.py bdist_wheel
+          ../venv-ruy/Scripts/python -m pip install dist/*.whl
+
+      - name: Benchmark
+        shell: bash
+        run: |
+          for size in tiny small; do
+            for round in 1 2 3; do
+              for variant in prod ruy; do
+                # -I keeps the working directory off sys.path so the checkout cannot shadow the wheel.
+                venv-$variant/Scripts/python -I tools/bench_wheel.py models/$size --label "$size $variant round $round"
+              done
+            done
           done

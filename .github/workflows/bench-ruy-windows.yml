@@ -61,7 +61,8 @@ jobs:
             local name=$1 dir=$2
             export PATH="$PWD/$dir/Release:$PWD/$dir/bin/Release:$MKL_BIN:$COMP_BIN:$PATH"
             echo "=== $name $3 ==="
-            "$dir/tests/Release/benchmark_ops.exe" gemm cpu int8 2>&1 | grep -E "avg|error" || echo "$name failed"
+            "$dir/tests/Release/benchmark_ops.exe" gemm cpu int8 > out.txt 2>&1 || { echo "$name failed (exit $?)"; cat out.txt; ls "$dir/tests/Release" "$dir/Release" 2>&1 | head -20; }
+            grep -E "avg" out.txt || true
           }
           for round in 1 2 3; do
             run_bench mkl build-mkl "round $round"

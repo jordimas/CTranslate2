@@ -21,15 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        repeat: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        repeat: [1, 2, 3, 4, 5, 6, 7, 8]
         transformers: ["latest"]
         config:
           - {name: default, env: "CT2_VERBOSE=1"}
           - {name: mkl-on, env: "CT2_VERBOSE=1 CT2_USE_MKL=1"}
-          - {name: mkl-off, env: "CT2_VERBOSE=1 CT2_USE_MKL=0"}
-          - {name: ct2-isa-avx2, env: "CT2_VERBOSE=1 CT2_FORCE_CPU_ISA=AVX2"}
+          - {name: onednn, env: "CT2_VERBOSE=1 CT2_USE_MKL=0"}
           - {name: onednn-avx2, env: "CT2_VERBOSE=1 CT2_USE_MKL=0 ONEDNN_MAX_CPU_ISA=AVX2"}
-          - {name: mkl-avx2, env: "CT2_VERBOSE=1 CT2_USE_MKL=1 MKL_ENABLE_INSTRUCTIONS=AVX2"}
     steps:
       - uses: actions/setup-python@v6
         with:
@@ -60,10 +58,14 @@ jobs:
           grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -E "^(avx|avx2|avx512[a-z_0-9]*|avx_vnni|amx.*)$" | sort | tr '\n' ' '; echo
           pip list 2>/dev/null | grep -iE "^(transformers|torch|numpy|ctranslate2) "
 
-      - name: Run Gemma2 int8 test (${{ matrix.config.name }})
+      - name: Int8 accuracy diagnostics (${{ matrix.config.name }})
         run: |
           for kv in ${{ matrix.config.env }}; do export "$kv"; done
+          export DIAG_OUT=diag
           echo "CONFIG=${{ matrix.config.name }} $(grep -m1 'model name' /proc/cpuinfo)"
-          pytest -s -q -p no:cacheprovider python/tests/test_gemma_conversion.py \
-            -k "softcap_and_window_scores_and_cached_decode and int8_float32" 2>&1 | tee out.txt
-          echo "RESULT $(grep -cE '^FAILED' out.txt) failed of 5"
+          pytest -s -q -p no:cacheprovider python/tests/test_int8_diag.py 2>&1 | tee out.txt | grep -E "DIAG|CT2|oneDNN|MKL|passed|failed|Error" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diag-${{ matrix.config.name }}-${{ matrix.repeat }}
+          path: diag

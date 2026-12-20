@@ -1117,9 +1117,8 @@ TEST_P(OpDeviceFPTest, SoftMax) {
   expect_storage_eq(x.to_float32(), expected, error);
 }
 
-// Wide-row softmax: exercises the persistent kernel (FP16, unmasked, 1025-2048
-// columns) and its neighbouring widths against an FP64 reference computed on
-// the FP16-rounded inputs. Row-sum and absolute error are checked.
+// Compare wide softmax rows and neighbouring widths against an FP64 reference
+// computed on the rounded inputs. Check row sums and absolute error.
 TEST_P(OpDeviceFPTest, SoftMaxWideRows) {
   const Device device = GetParam().device;
   const DataType dtype = GetParam().dtype;
@@ -1177,6 +1176,24 @@ TEST_P(OpDeviceFPTest, SoftMaxWideRows) {
       }
     }
   }
+}
+
+TEST(OpTest, SoftMaxCUDAWideRowsPartialBlock) {
+  SKIP_IF_NO_DEVICE(Device::CUDA);
+
+  // Exercise the CUDA persistent path on SM 70, including its final partial block.
+  const dim_t rows = 24001;
+  const dim_t cols = 1025;
+  StorageView x({rows, cols}, DataType::FLOAT16, Device::CUDA);
+  x.zero();
+  ops::SoftMax()(x);
+
+  StorageView last_row(DataType::FLOAT16, Device::CUDA);
+  ops::Slide(0, rows - 1, 1)(x, last_row);
+  const auto values = last_row.to_float32().to(Device::CPU).to_vector<float>();
+  ASSERT_EQ(values.size(), cols);
+  for (const float probability : values)
+    EXPECT_NEAR(probability, 1.f / cols, 1e-6f);
 }
 
 // Masked softmax and log-softmax must keep working at eligible widths.

@@ -6,6 +6,12 @@ Decide whether to enable the [one-warp implementation](src/ops/softmax_gpu.cu) i
 
 The [V100 report](testing_results_v100.md) compares CTranslate2 4.9.4 master at `0c906569` with the softmax branch at `927ad311`. Whisper encoder latency fell by 16.0–19.5%. WAV-to-text latency fell by 4.0–4.7% in three configurations and stayed within 0.4% of baseline for large-v3 FP16. The 1,500-column kernel saved about 48% at 24,000–30,000 rows and took 2.9× as long at 128 rows. Both builds passed 673 C++ tests with 11 identical skips and reported zero Compute Sanitizer errors or hazards.
 
+### CUDA dispatch after the V100 benchmark
+
+On CUDA, the persistent path requires SM 70 and at least 24,000 unmasked FP16 rows with 1,025–2,048 columns. The [V100 benchmark](testing_results_v100.md) measured the earlier implementation without that guard. At 24,000 rows, all three sampled eligible widths improved. The cutoff includes the batch-one Whisper medium and large-v3 encoder shapes from the benchmark.
+
+A CUDA 11.8 V100 check passed all 26 focused tests. Nsight traced the existing kernel at 128 and 23,999 rows and the persistent kernel at 24,000 and 30,000 rows. Both batch-one Whisper encoders continued to use the persistent kernel.
+
 ## End-to-end CUDA rerun at `0ea2085a`
 
 **Result.** Median WAV-to-text time fell by 8.00–8.75% across four configurations. The candidate completed all 20 pairs faster than the baseline. Normalized WER was unchanged on this sample. This rerun supersedes the interrupted runs on earlier revisions.

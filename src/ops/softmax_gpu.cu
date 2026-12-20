@@ -247,6 +247,20 @@ namespace ctranslate2 {
     constexpr int kValuesPerLane = 64;
     constexpr int kRowsPerBlock = 4;
     constexpr int kMaxPersistentCols = kWarpSize * kValuesPerLane;
+
+    static bool use_persistent_softmax_for_rows(dim_t rows) {
+#ifdef CT2_USE_HIP
+      return rows > 0;
+#else
+      // On V100, the persistent kernel sped up all measured widths at 24,000 rows.
+      constexpr dim_t kMinPersistentCudaRows = 24000;
+      if (rows < kMinPersistentCudaRows)
+        return false;
+      const auto& props = cuda::get_device_properties();
+      return props.major == 7 && props.minor == 0;
+#endif
+    }
+
     static __global__ void persistent_softmax(const __half* input, __half* output,
                                               size_t rows, int cols) {
       const size_t row = size_t(blockIdx.x) * blockDim.y + threadIdx.y;
@@ -321,7 +335,7 @@ namespace ctranslate2 {
                                T* y) {
       if constexpr (std::is_same_v<T, float16_t>) {
         if (!log_softmax && !lengths && cols > 1024 && cols <= kMaxPersistentCols
-            && rows > 0) {
+            && use_persistent_softmax_for_rows(rows)) {
           persistent_softmax<<<(rows + kRowsPerBlock - 1) / kRowsPerBlock,
                               dim3(kWarpSize, kRowsPerBlock), 0, stream>>>(
             cuda::device_cast(x), cuda::device_cast(y), rows, cols);

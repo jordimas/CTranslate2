@@ -239,6 +239,47 @@ namespace at {
 namespace ctranslate2 {
   namespace ops {
 
+#ifndef CT2_USE_HIP
+    // Adapted from PyTorch PersistentSoftmax.cuh (de268c77), under the
+    // PyTorch license above. One warp per row for widths (1024, 2048].
+    static __global__ void persistent_softmax(const __half* input, __half* output,
+                                              size_t rows, int cols) {
+      const size_t row = size_t(blockIdx.x) * blockDim.y + threadIdx.y;
+      if (row >= rows)
+        return;
+      const int lane = threadIdx.x;
+      const size_t base = row * cols;
+      float values[64];
+      float maximum = -INFINITY;
+#pragma unroll
+      for (int i = 0; i < 64; ++i) {
+        const int col = lane + 32 * i;
+        values[i] = col < cols ? __half2float(input[base + col]) : -INFINITY;
+        maximum = fmaxf(maximum, values[i]);
+      }
+#pragma unroll
+      for (int offset = 16; offset; offset /= 2)
+        maximum = fmaxf(maximum, __shfl_xor_sync(0xffffffff, maximum, offset));
+
+      float sum = 0;
+#pragma unroll
+      for (int i = 0; i < 64; ++i) {
+        values[i] = expf(values[i] - maximum);
+        sum += values[i];
+      }
+#pragma unroll
+      for (int offset = 16; offset; offset /= 2)
+        sum += __shfl_xor_sync(0xffffffff, sum, offset);
+
+#pragma unroll
+      for (int i = 0; i < 64; ++i) {
+        const int col = lane + 32 * i;
+        if (col < cols)
+          output[base + col] = __float2half(values[i] / sum);
+      }
+    }
+#endif
+
     template <typename T, template <typename, typename, typename> class Epilogue>
     static void softmax_kernel_impl(cudaStream_t stream,
                                     const T* x,
@@ -263,6 +304,15 @@ namespace ctranslate2 {
                                const dim_t cols,
                                const int32_t* lengths,
                                T* y) {
+#ifndef CT2_USE_HIP
+      if constexpr (std::is_same_v<T, float16_t>) {
+        if (!log_softmax && !lengths && cols > 1024 && cols <= 2048 && rows > 0) {
+          persistent_softmax<<<(rows + 3) / 4, dim3(32, 4), 0, stream>>>(
+            cuda::device_cast(x), cuda::device_cast(y), rows, cols);
+          return;
+        }
+      }
+#endif
       if (log_softmax)
         softmax_kernel_impl<cuda::device_type<T>, at::native::LogSoftMaxForwardEpilogue>(
           stream, cuda::device_cast(x), rows, cols, lengths, cuda::device_cast(y));

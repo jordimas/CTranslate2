@@ -1055,14 +1055,32 @@ namespace ctranslate2 {
 
       if (a_shift_compensation) {
         // If the compensation term is passed as argument, we assume a is already shifted.
-        dnnl_gemm_u8s8s32(transa, transb,
-                          'R',
-                          m, n, k,
-                          alpha,
-                          reinterpret_cast<const uint8_t*>(a), lda, 0,
-                          b, ldb, 0,
-                          beta,
-                          c, ldc, a_shift_compensation);
+        if (m == 1) {
+          // For a single row (decoding), oneDNN's offsetc='R' path is about 2.5x slower than a
+          // fixed offset: run the GEMM with a zero offset and add the compensation vector afterwards.
+          const int32_t co = 0;
+          dnnl_gemm_u8s8s32(transa, transb,
+                            'F',
+                            m, n, k,
+                            alpha,
+                            reinterpret_cast<const uint8_t*>(a), lda, 0,
+                            b, ldb, 0,
+                            beta,
+                            c, ldc, &co);
+          cpu::parallel_for(0, n, cpu::GRAIN_SIZE, [&](dim_t begin, dim_t end) {
+            for (dim_t j = begin; j < end; ++j)
+              c[j] += a_shift_compensation[j];
+          });
+        } else {
+          dnnl_gemm_u8s8s32(transa, transb,
+                            'R',
+                            m, n, k,
+                            alpha,
+                            reinterpret_cast<const uint8_t*>(a), lda, 0,
+                            b, ldb, 0,
+                            beta,
+                            c, ldc, a_shift_compensation);
+        }
       } else {
         const int32_t co = 0;
         dnnl_gemm_s8s8s32(transa, transb,

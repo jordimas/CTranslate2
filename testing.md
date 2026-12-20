@@ -130,9 +130,19 @@ done
 | Priority | Environment | Evidence to request |
 |---|---|---|
 | Local | T4, SM 75 | Complete operator matrix, sanitizers, performance pairs and multilingual quality |
-| First external run | A100 or another Ampere GPU | Build, dispatch, accuracy, small and large row timings, both Whisper models |
-| Additional coverage | L4 or Ada, H100 or Hopper | Register pressure, throughput, precision and fused-attention bypass |
+| First external run | L4 (Ada) or A100 (Ampere) | Build, dispatch, accuracy, small and large row timings, both Whisper models |
+| Additional coverage | RTX 4090 (Ada) or H100 (Hopper) | Register pressure, throughput, precision and fused-attention bypass |
 | Compatibility | Supported CUDA toolkit endpoints, CPU-only and HIP builds | Compile guards and existing fallback tests. Keep non-CUDA runs out of CUDA performance results |
+
+### Minimum second-GPU check (pending)
+
+Prefer an L4 if only one additional card is available. An A100 is also a useful independent check. Compare both builds on the same card and report its results separately from the T4.
+
+- [ ] Run the focused softmax suite on both builds. Verify CUDA coverage, compare errors with the FP64 reference and explain skips.
+- [ ] Repeat the section 4 row sweep, including 4 and 128 rows. Check register use, spills and occupancy where counters are available.
+- [ ] Trace Whisper encoder inference to confirm whether persistent softmax runs or fused attention bypasses it. Record the attention settings.
+- [ ] Repeat the 13-clip WAV-to-text test for medium and large-v3 in FP16 and INT8_FLOAT16. Run five alternating pairs per configuration, beam 5, batch 1, with the same warm-up and timing boundaries as the T4 rerun.
+- [ ] Record median latency, paired differences, normalized WER and changed clip IDs. Investigate regressions using section 6 before generalizing the T4 results.
 
 Provide external testers the exact patch, base SHA, test diff, build flags, model hashes, manifest and result schema. Ask for GPU and driver metadata, pass/skip counts, paired times and per-clip error counts. Label untested devices explicitly. Compile-only checks do not validate runtime behavior.
 

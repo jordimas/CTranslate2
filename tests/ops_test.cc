@@ -1,3 +1,4 @@
+#include <random>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -1114,6 +1115,135 @@ TEST_P(OpDeviceFPTest, SoftMax) {
   expect_storage_eq(y.to_float32(), expected, error);
   ops::SoftMax()(x);
   expect_storage_eq(x.to_float32(), expected, error);
+}
+
+// Compare wide softmax rows and neighbouring widths against an FP64 reference
+// computed on the rounded inputs. Check row sums and absolute error.
+TEST_P(OpDeviceFPTest, SoftMaxWideRows) {
+  const Device device = GetParam().device;
+  const DataType dtype = GetParam().dtype;
+  if (device != Device::CUDA)
+    return;
+  const double tol = dtype == DataType::BFLOAT16 ? 3e-2 : 5e-4;
+  const std::vector<dim_t> widths = {1, 31, 32, 1023, 1024, 1025, 1055, 1056, 1057,
+                                     1499, 1500, 1501, 1536, 2047, 2048, 2049, 4096};
+  const std::vector<dim_t> row_counts = {1, 2, 3, 4, 5, 7, 8, 9, 31, 33, 1027};
+  const std::vector<float> scales = {0.1f, 1.f, 6.f, 20.f};
+  std::mt19937 gen(42);
+  for (const dim_t cols : widths) {
+    for (const dim_t rows : row_counts) {
+      const float scale = scales[(cols + rows) % scales.size()];
+      std::normal_distribution<float> dist(0.f, scale);
+      std::vector<float> host(rows * cols);
+      for (auto& v : host)
+        v = dist(gen);
+      // Peak in the last column / lane boundary of some rows.
+      for (dim_t r = 0; r < rows; ++r)
+        host[r * cols + (r % 3 == 0 ? cols - 1 : (r % 3 == 1 ? std::min<dim_t>(32, cols - 1) : 0))] += 10.f;
+      StorageView x = StorageView({rows, cols}, host, device).to(dtype);
+      const std::vector<float> rounded = x.to_float32().to(Device::CPU).to_vector<float>();
+      for (const bool in_place : {false, true}) {
+        StorageView input(x);
+        StorageView y(dtype, device);
+        if (in_place) {
+          ops::SoftMax()(input);
+          y = std::move(input);
+        } else {
+          ops::SoftMax()(input, y);
+          // Input must stay untouched when out of place.
+          ASSERT_EQ(input.to_float32().to(Device::CPU).to_vector<float>(), rounded);
+        }
+        const std::vector<float> out = y.to_float32().to(Device::CPU).to_vector<float>();
+        for (dim_t r = 0; r < rows; ++r) {
+          double maximum = -1e300, sum = 0, out_sum = 0, max_err = 0;
+          for (dim_t c = 0; c < cols; ++c)
+            maximum = std::max<double>(maximum, rounded[r * cols + c]);
+          for (dim_t c = 0; c < cols; ++c)
+            sum += std::exp(double(rounded[r * cols + c]) - maximum);
+          for (dim_t c = 0; c < cols; ++c) {
+            const double ref = std::exp(double(rounded[r * cols + c]) - maximum) / sum;
+            const double got = out[r * cols + c];
+            ASSERT_TRUE(std::isfinite(got)) << cols << "x" << rows;
+            ASSERT_GE(got, 0.0);
+            ASSERT_LE(got, 1.0);
+            max_err = std::max(max_err, std::abs(ref - got));
+            out_sum += got;
+          }
+          ASSERT_LE(max_err, tol) << "cols=" << cols << " rows=" << rows << " row=" << r
+                                   << " in_place=" << in_place;
+          ASSERT_LE(std::abs(out_sum - 1.0), tol * 2) << "cols=" << cols << " rows=" << rows;
+        }
+      }
+    }
+  }
+}
+
+TEST(OpTest, SoftMaxCUDAWideRowsPartialBlock) {
+  SKIP_IF_NO_DEVICE(Device::CUDA);
+
+  // Exercise the CUDA persistent path on SM 70, including its final partial block.
+  const dim_t rows = 24001;
+  const dim_t cols = 1025;
+  StorageView x({rows, cols}, DataType::FLOAT16, Device::CUDA);
+  x.zero();
+  ops::SoftMax()(x);
+
+  StorageView last_row(DataType::FLOAT16, Device::CUDA);
+  ops::Slide(0, rows - 1, 1)(x, last_row);
+  const auto values = last_row.to_float32().to(Device::CPU).to_vector<float>();
+  ASSERT_EQ(values.size(), cols);
+  for (const float probability : values)
+    EXPECT_NEAR(probability, 1.f / cols, 1e-6f);
+}
+
+// Masked softmax and log-softmax must keep working at eligible widths.
+TEST_P(OpDeviceFPTest, SoftMaxWideFallbacks) {
+  const Device device = GetParam().device;
+  const DataType dtype = GetParam().dtype;
+  if (device != Device::CUDA)
+    return;
+  const double tol = dtype == DataType::BFLOAT16 ? 3e-2 : 5e-4;
+  for (const dim_t cols : {1025, 1500, 2048}) {
+    const dim_t rows = 6;
+    std::mt19937 gen(7);
+    std::normal_distribution<float> dist(0.f, 3.f);
+    std::vector<float> host(rows * cols);
+    for (auto& v : host)
+      v = dist(gen);
+    StorageView x = StorageView({rows, cols}, host, device).to(dtype);
+    const std::vector<float> rounded = x.to_float32().to(Device::CPU).to_vector<float>();
+    // Masked.
+    const std::vector<int32_t> len_host = {0, 1, int32_t(cols) - 1, int32_t(cols), 5, 100};
+    StorageView lengths({rows}, len_host, device);
+    StorageView y(dtype, device);
+    ops::SoftMax()(x, lengths, y);
+    const std::vector<float> out = y.to_float32().to(Device::CPU).to_vector<float>();
+    for (dim_t r = 0; r < rows; ++r) {
+      const dim_t len = len_host[r];
+      double maximum = -1e300, sum = 0;
+      for (dim_t c = 0; c < len; ++c)
+        maximum = std::max<double>(maximum, rounded[r * cols + c]);
+      for (dim_t c = 0; c < len; ++c)
+        sum += std::exp(double(rounded[r * cols + c]) - maximum);
+      for (dim_t c = 0; c < cols; ++c) {
+        const double ref = c < len ? std::exp(double(rounded[r * cols + c]) - maximum) / sum : 0.0;
+        ASSERT_NEAR(out[r * cols + c], ref, tol) << cols << " row " << r << " col " << c;
+      }
+    }
+    // Log-softmax.
+    StorageView ly(dtype, device);
+    ops::LogSoftMax()(x, ly);
+    const std::vector<float> lout = ly.to_float32().to(Device::CPU).to_vector<float>();
+    for (dim_t r = 0; r < rows; ++r) {
+      double maximum = -1e300, sum = 0;
+      for (dim_t c = 0; c < cols; ++c)
+        maximum = std::max<double>(maximum, rounded[r * cols + c]);
+      for (dim_t c = 0; c < cols; ++c)
+        sum += std::exp(double(rounded[r * cols + c]) - maximum);
+      for (dim_t c = 0; c < cols; ++c)
+        ASSERT_NEAR(lout[r * cols + c], rounded[r * cols + c] - maximum - std::log(sum), tol * 100);
+    }
+  }
 }
 
 TEST_P(OpDeviceFPTest, LogSoftMax) {

@@ -51,3 +51,28 @@ Findings: 1.7-2.6x faster for 1024 or more rows at 1025-2048 columns
 (Whisper encoder shape 24000x1500: 3.53 ms to 1.37 ms). Slower by 10-27 us at
 4 rows with 1500 or 2048 columns; a minimum-row guard (for example rows >= 128)
 would avoid that. Maximum error against FP32 on sampled rows: 2.1e-5.
+
+## Whisper end to end (gfx1151, FP16, batch 1)
+
+Python wheel built from this branch; old and new libraries differ only in the
+persistent softmax dispatch (disabled in "old"). Systran faster-whisper tiny and
+medium, 73 LibriSpeech clips (hf-internal-testing/librispeech_asr_dummy),
+precomputed features, max length 224, forced English transcribe without
+timestamps. Three alternating old/new process pairs per configuration (tiny: 3
+passes over the clips per process, medium: 1). Values are the median across
+pairs of each process's per-clip median.
+
+| Model | Beam | Encode old -> new | Transcribe old -> new | Same tokens |
+|---|---:|---|---|---:|
+| tiny | 1 | 13.94 -> 10.88 ms (-21.9%) | 53.4 -> 51.4 ms (-3.8%) | 72/73 |
+| tiny | 5 | 13.66 -> 10.92 ms (-20.1%) | 64.3 -> 59.4 ms (-7.7%) | 70/73 |
+| medium | 1 | 214.3 -> 158.2 ms (-26.2%) | 664.2 -> 631.8 ms (-4.9%) | 73/73 |
+| medium | 5 | 272.1 -> 166.2 ms (-38.9%) | 760.4 -> 643.9 ms (-15.3%) | 72/73 |
+
+Caveats: per-pair transcribe medians vary by several percent between processes
+(for example medium beam 5 old 713-790 ms, new 596-723 ms), and the medium beam 5
+mean was unchanged (844.6 vs 846.1 ms), so the transcribe gains are less certain
+than the encode gains. One to three of 73 token sequences changed; WER against
+references was not computed. Large-v3 could not be downloaded (disk quota).
+No minimum row count is applied: a guard tuned here (>= 256 rows) was dropped
+because it would also change the CUDA path without CUDA measurements.

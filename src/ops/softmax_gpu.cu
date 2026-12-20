@@ -241,11 +241,15 @@ namespace ctranslate2 {
 
     // Adapted from PyTorch PersistentSoftmax.cuh (de268c77), under the
     // PyTorch license above. One warp per row for widths (1024, 2048].
-#ifdef CT2_USE_HIP
-#  define SHFL_XOR(v, o) __shfl_xor(v, o, 32)
-#else
-#  define SHFL_XOR(v, o) __shfl_xor_sync(0xffffffff, v, o)
-#endif
+    // One 32-lane group per row. Each lane keeps kValuesPerLane scores in
+    // registers, so rows up to kWarpSize * kValuesPerLane columns are supported.
+    constexpr int kWarpSize = 32;
+    constexpr int kValuesPerLane = 64;
+    constexpr int kRowsPerBlock = 4;
+    constexpr int kMaxPersistentCols = kWarpSize * kValuesPerLane;
+    // Below this many rows the one-warp-per-row kernel underuses the GPU and
+    // loses to the existing implementation (measured on gfx1151).
+    constexpr int kMinPersistentRows = 128;
     static __global__ void persistent_softmax(const __half* input, __half* output,
                                               size_t rows, int cols) {
       const size_t row = size_t(blockIdx.x) * blockDim.y + threadIdx.y;
@@ -253,31 +257,42 @@ namespace ctranslate2 {
         return;
       const int lane = threadIdx.x;
       const size_t base = row * cols;
-      float values[64];
+      float values[kValuesPerLane];
       float maximum = -INFINITY;
 #pragma unroll
-      for (int i = 0; i < 64; ++i) {
-        const int col = lane + 32 * i;
+      for (int i = 0; i < kValuesPerLane; ++i) {
+        const int col = lane + kWarpSize * i;
         values[i] = col < cols ? __half2float(input[base + col]) : -INFINITY;
         maximum = fmaxf(maximum, values[i]);
       }
 #pragma unroll
-      for (int offset = 16; offset; offset /= 2)
-        maximum = fmaxf(maximum, SHFL_XOR(maximum, offset));
+      for (int offset = 16; offset; offset /= 2) {
+#ifdef CT2_USE_HIP
+        // width = 32 keeps each row in its own 32-lane group on 64-wide wavefronts.
+        maximum = fmaxf(maximum, __shfl_xor(maximum, offset, kWarpSize));
+#else
+        maximum = fmaxf(maximum, __shfl_xor_sync(0xffffffff, maximum, offset));
+#endif
+      }
 
       float sum = 0;
 #pragma unroll
-      for (int i = 0; i < 64; ++i) {
+      for (int i = 0; i < kValuesPerLane; ++i) {
         values[i] = expf(values[i] - maximum);
         sum += values[i];
       }
 #pragma unroll
-      for (int offset = 16; offset; offset /= 2)
-        sum += SHFL_XOR(sum, offset);
+      for (int offset = 16; offset; offset /= 2) {
+#ifdef CT2_USE_HIP
+        sum += __shfl_xor(sum, offset, kWarpSize);
+#else
+        sum += __shfl_xor_sync(0xffffffff, sum, offset);
+#endif
+      }
 
 #pragma unroll
-      for (int i = 0; i < 64; ++i) {
-        const int col = lane + 32 * i;
+      for (int i = 0; i < kValuesPerLane; ++i) {
+        const int col = lane + kWarpSize * i;
         if (col < cols)
           output[base + col] = __float2half(values[i] / sum);
       }
@@ -308,8 +323,10 @@ namespace ctranslate2 {
                                const int32_t* lengths,
                                T* y) {
       if constexpr (std::is_same_v<T, float16_t>) {
-        if (!log_softmax && !lengths && cols > 1024 && cols <= 2048 && rows > 0) {
-          persistent_softmax<<<(rows + 3) / 4, dim3(32, 4), 0, stream>>>(
+        if (!log_softmax && !lengths && cols > 1024 && cols <= kMaxPersistentCols
+            && rows >= kMinPersistentRows) {
+          persistent_softmax<<<(rows + kRowsPerBlock - 1) / kRowsPerBlock,
+                              dim3(kWarpSize, kRowsPerBlock), 0, stream>>>(
             cuda::device_cast(x), cuda::device_cast(y), rows, cols);
           return;
         }

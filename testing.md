@@ -2,6 +2,10 @@
 
 Decide whether to enable the [one-warp implementation](src/ops/softmax_gpu.cu) in CTranslate2. Prioritize reproducible T4 results. Treat tests on other architectures as separate evidence. The revision-specific runs below are measured results. The remaining checklist describes proposed validation.
 
+## V100 validation with the production wheel configuration
+
+The [V100 report](testing_results_v100.md) compares CTranslate2 4.9.4 master at `0c906569` with the softmax branch at `927ad311`. Whisper encoder latency fell by 16.0–19.5%. WAV-to-text latency fell by 4.0–4.7% in three configurations and stayed within 0.4% of baseline for large-v3 FP16. The 1,500-column kernel saved about 48% at 24,000–30,000 rows and took 2.9× as long at 128 rows. Both builds passed 673 C++ tests with 11 identical skips and reported zero Compute Sanitizer errors or hazards.
+
 ## End-to-end CUDA rerun at `0ea2085a`
 
 **Result.** Median WAV-to-text time fell by 8.00–8.75% across four configurations. The candidate completed all 20 pairs faster than the baseline. Normalized WER was unchanged on this sample. This rerun supersedes the interrupted runs on earlier revisions.
@@ -134,15 +138,9 @@ done
 | Additional coverage | RTX 4090 (Ada) or H100 (Hopper) | Register pressure, throughput, precision and fused-attention bypass |
 | Compatibility | Supported CUDA toolkit endpoints, CPU-only and HIP builds | Compile guards and existing fallback tests. Keep non-CUDA runs out of CUDA performance results |
 
-### Minimum second-GPU check (pending)
+### Minimum second-GPU check
 
-Prefer an L4 if only one additional card is available. An A100 is also a useful independent check. Compare both builds on the same card and report its results separately from the T4.
-
-- [ ] Run the focused softmax suite on both builds. Verify CUDA coverage, compare errors with the FP64 reference and explain skips.
-- [ ] Repeat the section 4 row sweep, including 4 and 128 rows. Check register use, spills and occupancy where counters are available.
-- [ ] Trace Whisper encoder inference to confirm whether persistent softmax runs or fused attention bypasses it. Record the attention settings.
-- [ ] Repeat the 13-clip WAV-to-text test for medium and large-v3 in FP16 and INT8_FLOAT16. Run five alternating pairs per configuration, beam 5, batch 1, with the same warm-up and timing boundaries as the T4 rerun.
-- [ ] Record median latency, paired differences, normalized WER and changed clip IDs. Investigate regressions using section 6 before generalizing the T4 results.
+The [V100 run](testing_results_v100.md) covered the focused CUDA suite, FP64 reference, small and large row sweeps, resource counters, Whisper dispatch traces, and five alternating WAV-to-text pairs per model and precision. The production build had fused attention disabled. Additional architectures can use the same checks for comparison.
 
 Provide external testers the exact patch, base SHA, test diff, build flags, model hashes, manifest and result schema. Ask for GPU and driver metadata, pass/skip counts, paired times and per-clip error counts. Label untested devices explicitly. Compile-only checks do not validate runtime behavior.
 

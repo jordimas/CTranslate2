@@ -1,8 +1,43 @@
 # CUDA persistent softmax validation plan
 
-Decide whether to enable the [one-warp implementation](src/ops/softmax_gpu.cu) in CTranslate2. Prioritize reproducible T4 results. Treat tests on other architectures as separate evidence. This is a proposed plan. Only the observations in the next section have been measured.
+Decide whether to enable the [one-warp implementation](src/ops/softmax_gpu.cu) in CTranslate2. Prioritize reproducible T4 results. Treat tests on other architectures as separate evidence. The revision-specific runs below are measured results. The remaining checklist describes proposed validation.
 
-## Evidence so far
+## End-to-end CUDA rerun at `0ea2085a`
+
+**Result.** Median WAV-to-text time fell by 8.00–8.75% across four configurations. The candidate completed all 20 pairs faster than the baseline. Normalized WER was unchanged on this sample. This rerun supersedes the interrupted runs on earlier revisions.
+
+Compared `0c906569` (A) with `0ea2085a` (B) on one NVIDIA Tesla T4, SM 75, driver 550.90.07, CUDA 11.8, Release, OpenBLAS, no cuDNN. Both used two host threads, one Whisper model worker, batch 1, beam 5, English transcription without timestamps. INT8 means INT8_FLOAT16. The process verified its loaded library path. All 25 focused softmax tests passed on B.
+
+Each run opened the [13 FLEURS en_us WAV files](https://github.com/jordimas/ct2-eval/blob/9533f64/competitors/whisper/data/en_us/ref.tsv) in manifest order (117.98 seconds), extracted features with WhisperProcessor, ran CTranslate2 generation on CUDA and decoded text. Model and processor loading, one warm-up on clip 1675 and WER scoring were outside the timer. Each measurement used a fresh process. Order by pair was AB, BA, AB, BA, AB. Savings use unrounded medians. Throughput is audio seconds per wall second.
+
+| Model | Precision | A median s | B median s | Time saved | Throughput A → B | WER both | Changed clips |
+|---|---|---:|---:|---:|---|---:|---:|
+| medium | INT8 | 5.550 | 5.090 | 8.29% | 21.26× → 23.18× | 5.10% | 2 |
+| medium | FP16 | 5.507 | 5.067 | 8.00% | 21.42× → 23.29× | 4.08% | 0 |
+| large-v3 | INT8 | 9.275 | 8.464 | 8.75% | 12.72× → 13.94× | 4.76% | 0 |
+| large-v3 | FP16 | 9.351 | 8.592 | 8.12% | 12.62× → 13.73× | 4.76% | 0 |
+
+Only medium INT8 changed decoded text. Clip 1728 lost two commas and clip 1846 gained two. Outputs repeated across all five runs per build and configuration. WER used Transformers BasicTextNormalizer and JiWER. This small English sample cannot establish multilingual equivalence.
+
+<details>
+<summary>Elapsed seconds per run</summary>
+
+| Model | Precision | Build | Pair 1 | Pair 2 | Pair 3 | Pair 4 | Pair 5 |
+|---|---|---|---:|---:|---:|---:|---:|
+| medium | INT8 | A | 5.4716 | 5.5569 | 5.5501 | 5.5267 | 5.5552 |
+| medium | INT8 | B | 5.0901 | 5.0871 | 5.1095 | 5.0652 | 5.1166 |
+| medium | FP16 | A | 5.5374 | 5.5069 | 5.4918 | 5.5091 | 5.4825 |
+| medium | FP16 | B | 5.0653 | 5.0860 | 5.0665 | 5.0665 | 5.0754 |
+| large-v3 | INT8 | A | 9.2277 | 9.2900 | 9.2752 | 9.2990 | 9.2676 |
+| large-v3 | INT8 | B | 8.4640 | 8.4676 | 8.4428 | 8.4941 | 8.4456 |
+| large-v3 | FP16 | A | 9.4009 | 9.2967 | 9.3639 | 9.3367 | 9.3514 |
+| large-v3 | FP16 | B | 8.6071 | 8.5684 | 8.5911 | 8.6088 | 8.5919 |
+
+</details>
+
+The final rerun covered focused tests and end-to-end inference only. The broader validation was stopped when the revision changed. Full-suite, sanitizer and multilingual results on this revision are pending. See [separate ROCm measurements](testing_results_rocm.md) for the earlier HIP configuration.
+
+## Earlier precomputed-feature experiment
 
 The initial comparison covered CTranslate2 `11a2fef1`, CUDA 11.8, Tesla T4, INT8 weights, FP16 activations, beam 5 and 13 US English FLEURS clips. Each build ran in three fresh processes per model. Times are medians for inference over precomputed features.
 
@@ -38,8 +73,8 @@ cmake -S . -B build-verify -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON \
 cmake --build build-verify --target ctranslate2_test --parallel 8
 test_bin=$(find build-verify -type f -name ctranslate2_test -print -quit)
 test -x "$test_bin"
-"$test_bin" --gtest_list_tests | grep -i softmax
-"$test_bin" --gtest_filter='*SoftMax*'
+"$test_bin" tests/data --gtest_list_tests | grep -i softmax
+"$test_bin" tests/data --gtest_filter='*SoftMax*'
 ```
 
 Verify a nonzero CUDA test count in the log. Inspect parameter names and skipped tests. Run the full C++ suite as a separate regression check. Capture the actual shared library path and checksum for each test binary and Python process. Check the requested CUDA device and resolved compute type. Reject accidental use of the installed wheel or CPU inference.
@@ -74,7 +109,7 @@ Extend the parameterized tests beside `OpDeviceFPTest.SoftMax` in `tests/ops_tes
 ```bash
 for tool in memcheck initcheck racecheck synccheck; do
   compute-sanitizer --tool "$tool" --error-exitcode 99 \
-    "$test_bin" --gtest_filter='*SoftMax*' || exit 1
+    "$test_bin" tests/data --gtest_filter='*SoftMax*' || exit 1
 done
 ```
 

@@ -247,9 +247,6 @@ namespace ctranslate2 {
     constexpr int kValuesPerLane = 64;
     constexpr int kRowsPerBlock = 4;
     constexpr int kMaxPersistentCols = kWarpSize * kValuesPerLane;
-    // Below this many rows the one-warp-per-row kernel underuses the GPU and
-    // loses to the existing implementation (measured on gfx1151).
-    constexpr int kMinPersistentRows = 128;
     static __global__ void persistent_softmax(const __half* input, __half* output,
                                               size_t rows, int cols) {
       const size_t row = size_t(blockIdx.x) * blockDim.y + threadIdx.y;
@@ -324,7 +321,7 @@ namespace ctranslate2 {
                                T* y) {
       if constexpr (std::is_same_v<T, float16_t>) {
         if (!log_softmax && !lengths && cols > 1024 && cols <= kMaxPersistentCols
-            && rows >= kMinPersistentRows) {
+            && rows > 0) {
           persistent_softmax<<<(rows + kRowsPerBlock - 1) / kRowsPerBlock,
                               dim3(kWarpSize, kRowsPerBlock), 0, stream>>>(
             cuda::device_cast(x), cuda::device_cast(y), rows, cols);

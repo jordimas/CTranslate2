@@ -244,3 +244,71 @@ INT8 perplexity was 19.9% lower than AWQ perplexity on this corpus. The AWQ
 weights file was 7.6% smaller (35.86 MiB). These results cover one model,
 one T4, and batch size one. Peak GPU memory, dense FP16 latency, and
 downstream task accuracy remain unmeasured in this comparison.
+
+## Expanded T4 comparison of AWQ versus native INT8
+
+Three checkpoint pairs completed the benchmark. The fourth pair, Phi-3,
+completed two prompt lengths before the run stopped. Both formats used the
+CT2 4.9.4 CUDA build from `7839a72b` on a 15,360 MiB Tesla T4 with driver
+550.90.07. The benchmark used the same batch-one, uncached, 32-output-token
+methodology as above, with 12 timed calls per format per prompt length.
+Within each completed pair, both CT2 artifacts had identical vocabularies
+and used the same prompt and scoring token IDs.
+
+The native INT8 artifacts were converted directly from the pinned dense
+checkpoints with `int8_float16`. Each local GPTQModel export shares the
+exact source revision of its INT8 baseline. The published TinyLlama and
+Phi-3 AWQ checkpoints identify their dense base models. The exact source
+revisions used by those publishers could not be verified.
+
+| Checkpoint | Dense baseline revision | AWQ GEMM/128 checkpoint or export |
+| --- | --- | --- |
+| TinyLlama 1.1B Chat v1.0 | [`fe8a4ea`](https://huggingface.co/TinyLlama/TinyLlama-1.1B-Chat-v1.0/tree/fe8a4ea1ffedaf415f4da2f062534de366a451e6) | [`TheBloke/TinyLlama-1.1B-Chat-v1.0-AWQ` at `2e78382`](https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-AWQ/tree/2e78382c2b2faaea451c75e11f8df72ddd2d1e39) |
+| Qwen2.5 0.5B Instruct | [`7ae5576`](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/tree/7ae557604adf67be50417f59c2c2f167def9a775) | GPTQModel, 384 samples |
+| Qwen3 0.6B | [`c1899de`](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca) | GPTQModel, 16 samples |
+| Phi-3 Mini 4K Instruct (partial) | [`f39ac1d`](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct/tree/f39ac1d28e925b323eae81227eaba4464caced4e) | [`elysiantech/phi-3-mini-4k-instruct-awq-4bit` at `ff88ee2`](https://huggingface.co/elysiantech/phi-3-mini-4k-instruct-awq-4bit/tree/ff88ee2fefcc34fe53d318ae92b5d4ebc8347433) |
+
+Each paired cell lists AWQ first and INT8 second. Request reduction is relative
+to AWQ. p90 and median use the same 12 calls per format.
+
+| Checkpoint | Input tokens | First token (ms) | Decode (ms/token) | Request median (ms) | Request p90 (ms) | INT8 request reduction |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| TinyLlama 1.1B Chat v1.0 | 128 | 313.91 / 25.42 | 7.93 / 9.06 | 561.02 / 306.51 | 562.33 / 308.57 | +45.4% |
+| TinyLlama 1.1B Chat v1.0 | 512 | 1,285.58 / 105.57 | 9.11 / 10.20 | 1,568.63 / 421.74 | 1,571.90 / 424.38 | +73.1% |
+| TinyLlama 1.1B Chat v1.0 | 1,024 | 2,691.01 / 282.90 | 10.81 / 11.80 | 3,026.33 / 648.34 | 3,031.78 / 651.59 | +78.6% |
+| Qwen2.5 0.5B Instruct | 128 | 220.65 / 14.61 | 6.09 / 5.80 | 409.93 / 194.53 | 414.21 / 195.77 | +52.5% |
+| Qwen2.5 0.5B Instruct | 512 | 912.24 / 47.56 | 6.57 / 6.25 | 1,115.89 / 241.68 | 1,118.92 / 244.93 | +78.3% |
+| Qwen2.5 0.5B Instruct | 1,024 | 1,870.60 / 135.57 | 7.40 / 7.01 | 2,100.52 / 353.11 | 2,108.62 / 355.15 | +83.2% |
+| Qwen3 0.6B | 128 | 255.38 / 19.11 | 7.33 / 7.24 | 482.82 / 243.90 | 484.35 / 254.81 | +49.5% |
+| Qwen3 0.6B | 512 | 1,076.10 / 88.14 | 8.74 / 8.55 | 1,347.69 / 353.37 | 1,354.39 / 355.96 | +73.8% |
+| Qwen3 0.6B | 1,024 | 2,276.32 / 262.03 | 10.97 / 10.57 | 2,616.73 / 589.88 | 2,625.68 / 593.78 | +77.5% |
+| Phi-3 Mini 4K Instruct (partial) | 128 | 837.78 / 78.44 | 21.90 / 26.16 | 1,517.59 / 890.53 | 1,521.28 / 895.24 | +41.3% |
+| Phi-3 Mini 4K Instruct (partial) | 512 | 3,428.20 / 272.34 | 24.97 / 28.98 | 4,203.04 / 1,170.65 | 4,220.01 / 1,176.01 | +72.1% |
+
+| Checkpoint | Scored tokens | AWQ perplexity | INT8 perplexity | AWQ weights (MiB) | INT8 weights (MiB) | AWQ weights smaller |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| TinyLlama 1.1B Chat v1.0 | 4,976 | 6.55 | 6.35 | 730.25 | 1,050.94 | +30.5% |
+| Qwen2.5 0.5B Instruct | 4,349 | 15.01 | 12.03 | 437.11 | 472.98 | +7.6% |
+| Qwen3 0.6B | 4,349 | 25.07 | 21.30 | 515.12 | 570.42 | +9.7% |
+
+Perplexity uses the held-out text and hash above. Token counts differ by
+tokenizer, so compare the two formats within each checkpoint. Weights are
+the serialized `model.bin` sizes. Peak VRAM and downstream task accuracy
+were outside this benchmark.
+
+The interrupted Phi-3 case produced the two timing summaries shown above.
+It stopped during the 1,024-token case before the scoring pass and before
+the raw per-call timings were saved. The queued Gemma 3 1B IT and Mistral
+7B Instruct v0.2 runs did not start. Gemma 4 12B remains blocked on packed
+AWQ metadata handling. GEMV/64 and GEMV/128 remain blocked by non-finite
+results in the independent CUDA fixtures.
+
+Use native INT8 as the default for the measured T4 workload. At 512 input
+tokens, it reduced the median 32-token request latency by 73.1–78.3% on
+the three completed models and had lower held-out perplexity on all three.
+AWQ reduced decode time per token from 10.20 to 9.11 ms for TinyLlama and
+from 28.98 to 24.97 ms in the partial Phi-3 run at that prompt length.
+The first-token delay dominated both requests. The smaller AWQ files
+support keeping it as an import option and evaluating it for workloads
+where GPU capacity is the deciding constraint. This run did not establish
+whether AWQ lets a larger model fit on the T4.

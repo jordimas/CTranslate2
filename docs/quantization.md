@@ -203,8 +203,14 @@ includes existing AutoAWQ checkpoints and compatible exports from GPTQModel.
 AWQ checkpoints saved as `compressed-tensors`, such as LLM Compressor exports,
 require a different importer.
 
-For this workflow, use Llama, Mistral, Phi-3, Qwen2 (including Qwen2.5 text
-models), or dense Qwen3. The converter also has an AWQ path for Gemma 3.
+The converter has AWQ paths for Llama, Mistral, Phi-3, Qwen2, dense Qwen3, and
+Gemma 3. The example below uses the Qwen2.5 text decoder. On a Tesla T4,
+Qwen2.5-0.5B-Instruct and Qwen3-0.6B GEMM/128 passed CUDA prefill and cached
+decode parity. Both AWQ exports exceeded the dense-model quality budget on
+their held-out samples. The TinyLlama 1.1B GEMM/128 smoke case met both
+budgets. Check conversion parity and quantization quality for your
+checkpoint and workload.
+
 Gemma 4 AWQ conversion still requires changes to read top-level AWQ metadata
 and apply rotary permutations to packed Q/K projections. Qwen3.5 and Qwen3.8
 AWQ checkpoints are currently unsupported.

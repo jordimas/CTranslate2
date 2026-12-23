@@ -152,3 +152,95 @@ The Python failure is the Gemma 2 `mqa-cuda-int8_float16` cached greedy
 decode test. The same test fails against PR base `76956a1d` with the same
 actual token 50 and expected token 16. The native source and headers match
 that base.
+
+## Targeted rerun for the seven AWQ loader families
+
+The rerun used the fresh CUDA build from `7839a72b` with the same T4 and
+software environment as the larger retest. The changes through `0366e3cb`
+affect the guide and test report. Each packed-checkpoint case used a fresh
+conversion and scored two held-out contexts and eight generated tokens per
+context against a reference loaded from the same packed checkpoint. The parity limit
+was 0.05 nats/token for both prefill and decode. A packed-reference pass
+qualifies this conversion smoke test. The dense-to-AWQ quality results are
+listed separately above.
+
+The AWQ and dense Gemma 4 regression set passed all 10 tests. GEMV/64 and
+GEMV/128 again produced non-finite logits in the independent synthetic
+fixture on the fresh CUDA build.
+
+| CT2 AWQ loader | Checkpoint and revision | Layout | Prefill MAE | Decode MAE | Result |
+| --- | --- | --- | ---: | ---: | --- |
+| Llama | `TheBloke/TinyLlama-1.1B-Chat-v1.0-AWQ` at `2e78382` | GEMM/128 | 0.00540 | 0.00147 | Passed parity. |
+| Mistral | `TheBloke/Mistral-7B-Instruct-v0.2-AWQ` at `f970a2b` | GEMM/128 | 0.00636 | 0.00695 | Passed parity. |
+| Phi-3 | `elysiantech/phi-3-mini-4k-instruct-awq-4bit` at `ff88ee2` | GEMM/128 | 0.01635 | 0.01223 | Passed parity against the Transformers AWQ reference. |
+| Qwen2 | `Qwen/Qwen2.5-0.5B-Instruct` at `7ae5576`, saved 384-sample export | GEMM/128 | 0.00944 | 0.00774 | Passed parity. |
+| Qwen3 | `Qwen/Qwen3-0.6B` at `c1899de`, fresh 16-sample export | GEMM/128 | 0.01276 | 0.01132 | Passed parity. The dense-to-AWQ NLL increase was 0.16744, above the 0.10 limit. This run used eight held-out prompts. |
+| Gemma 3 | `gaunernst/gemma-3-1b-it-int4-awq` at `61b0a54` | GEMM/128 | 0.03124 | 0.02660 | Passed parity. This is an existing packed checkpoint. The fresh 270M export case above still has a dense FP16 blocker. |
+| Gemma 4 | `mattbucci/gemma-4-12B-AWQ` at `c4a82ee` | GEMM/128 | — | — | Failed CT2 conversion. The loader requested dense `weight` on a packed projection after reading the text config without its top-level AWQ metadata. |
+
+For the Phi-3 reference, GPTQModel's wrapper reported unused packed
+`gate_up_proj` tensors. The Transformers loader with the AWQ Torch backend
+loaded the same checkpoint with zero missing or unexpected keys and produced
+the reported parity result. The other passing rows used GPTQModel for the
+packed reference.
+
+## Qwen2.5 GEMM/128 AWQ versus native INT8 on CUDA
+
+Both CT2 artifacts use `Qwen/Qwen2.5-0.5B-Instruct` at
+`7ae557604adf67be50417f59c2c2f167def9a775` and the identical vocabulary.
+The AWQ artifact uses the 384-sample GPTQModel export. The INT8 artifact
+was converted directly from the dense checkpoint with `int8_float16` and
+loaded with that compute type. Both ran on the fresh CT2 4.9.4 branch build
+on the Tesla T4, driver 550.90.07.
+
+The latency benchmark used batch size one and 32 greedy output tokens, with
+EOS stopping disabled to hold the output length fixed. Each prompt length
+used three prefixes, two warm-up calls per format, and 12 timed calls per
+format in alternating order. The timer started on the pretokenized request
+with both models already loaded and no static prompt cache. Time to first
+token ends at the first CT2 callback. Decode time per token is the interval
+between the first and last callbacks divided by 31. Request latency ends
+when generation returns. The table reports medians except for request p90.
+
+| Input tokens | AWQ first token (ms) | INT8 first token (ms) | AWQ decode (ms/token) | INT8 decode (ms/token) | AWQ request (ms) | INT8 request (ms) | AWQ request p90 (ms) | INT8 request p90 (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 221.13 | 14.62 | 6.11 | 5.74 | 410.58 | 192.53 | 413.37 | 194.33 |
+| 512 | 912.37 | 48.36 | 6.59 | 6.24 | 1,116.97 | 242.11 | 1,118.94 | 245.80 |
+| 1,024 | 1,882.52 | 138.75 | 7.47 | 7.04 | 2,114.61 | 357.40 | 2,123.84 | 359.60 |
+
+Latency reductions use AWQ as the baseline (`100 × (1 − INT8 / AWQ)`).
+
+| Input tokens | First token | Decode per token | Full request | Request p90 |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 93.4% | 6.1% | 53.1% | 53.0% |
+| 512 | 94.7% | 5.3% | 78.3% | 78.0% |
+| 1,024 | 92.6% | 5.7% | 83.1% | 83.1% |
+
+The first-token interval accounts for most of the gap. With a 1,024-token
+prompt it accounts for about 1.74 seconds of the 1.76-second difference in
+median full-request latency. The CUDA linear layers take different paths.
+For fewer than 1,024 input rows, [AWQ GEMM dispatch](../../src/layers/common.cc)
+uses a kernel that unpacks 4-bit weights and applies group scales and zero
+points during the multiply. It writes eight partial outputs along the
+reduction dimension, which CT2 sums in a separate operation. At 1,024 input
+rows and above it materializes FP16 weights before GEMM. Native INT8 uses
+CT2's INT8 dispatch, whose CUDA fallback calls cuBLAS with INT8 inputs and
+INT32 accumulation. These implementation differences can explain why a
+smaller weight file yields slower prompt processing. The benchmark uses
+wall-clock timings, so the cost of each kernel and the active dispatch at
+the longest prompt still need confirmation with a CUDA trace.
+
+| Format | Mean NLL | Perplexity | NLL increase over dense FP16 | CT2 model weights |
+| --- | ---: | ---: | ---: | ---: |
+| Dense FP16 reference | 2.42139 | 11.26 | — | — |
+| AWQ GEMM/128 | 2.70899 | 15.01 | 0.28760 | 437.11 MiB |
+| INT8/FP16 | 2.48746 | 12.03 | 0.06607 | 472.98 MiB |
+
+Both CT2 artifacts scored the same 4,349 held-out target tokens used in the
+earlier Qwen2.5 retest, with the same input hash and dense FP16 reference.
+The CT2 AWQ score closely matches the reloaded packed reference above, so
+most of the loss relative to dense FP16 was already present in the export.
+INT8 perplexity was 19.9% lower than AWQ perplexity on this corpus. The AWQ
+weights file was 7.6% smaller (35.86 MiB). These results cover one model,
+one T4, and batch size one. Peak GPU memory, dense FP16 latency, and
+downstream task accuracy remain unmeasured in this comparison.

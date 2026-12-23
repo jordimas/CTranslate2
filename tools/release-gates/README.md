@@ -62,6 +62,9 @@ python tools/release-gates/check_awq.py \
   --max-quantization-nll-increase 0.10 --max-ct2-token-nll-mae 0.05
 ```
 
+To repeat conversion and scoring with an existing GPTQModel export of the same
+source checkpoint, add `--awq-checkpoint /path/to/awq-export`.
+
 The command scores the dense source, quantizes and saves it with GPTQModel,
 converts the saved checkpoint with CT2, and reloads the same AWQ checkpoint in
 GPTQModel as the reference. It reports:

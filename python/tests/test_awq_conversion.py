@@ -1,8 +1,20 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+from ctranslate2.converters.transformers import _get_awq_quantization_type
 from ctranslate2.converters.utils import fuse_linear_prequant
-from ctranslate2.specs.common_spec import LinearSpec
+from ctranslate2.specs.common_spec import LinearSpec, Quantization
+
+
+@pytest.mark.parametrize("field", ["format", "version"])
+@pytest.mark.parametrize(
+    ("layout", "expected"),
+    [("gemm", Quantization.AWQ_GEMM), ("gemv", Quantization.AWQ_GEMV), ("gemv_fast", None)],
+)
+def test_awq_layout_metadata(field, layout, expected):
+    assert _get_awq_quantization_type(SimpleNamespace(**{field: layout})) == expected
 
 
 @pytest.mark.parametrize("axis", [0, 1], ids=["gemv", "gemm"])

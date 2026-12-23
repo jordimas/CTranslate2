@@ -59,6 +59,13 @@ _SUPPORTED_QUANTIZATION = {
 _MODEL_LOADERS = {}
 
 
+def _get_awq_quantization_type(config):
+    # Transformers 5 exposes the packed layout as format. Older releases use
+    # version for the same value.
+    layout = getattr(config, "format", None) or getattr(config, "version", None)
+    return _SUPPORTED_QUANTIZATION.get(layout)
+
+
 def register_loader(config_name):
     """Registers a model loader for this configuration name."""
 
@@ -2403,7 +2410,7 @@ class LlamaLoader(ModelLoader):
         if quantization_config:
             quant_type = None
             if quantization_config.quant_method == "awq":
-                quant_type = _SUPPORTED_QUANTIZATION.get(quantization_config.version)
+                quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
                 raise NotImplementedError(
                     "Quantization type '%s' is not yet implemented. "
@@ -2599,7 +2606,7 @@ class Gemma3Loader(ModelLoader):
         quantization_config = getattr(text_config, "quantization_config", None)
         if quantization_config:
             if quantization_config.quant_method == "awq":
-                quant_type = _SUPPORTED_QUANTIZATION.get(quantization_config.version)
+                quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
                 raise NotImplementedError(
                     "Quantization type '%s' is not yet implemented."
@@ -2872,7 +2879,7 @@ class Gemma4Loader(ModelLoader):
         quantization_config = getattr(text_config, "quantization_config", None)
         if quantization_config:
             if quantization_config.quant_method == "awq":
-                quant_type = _SUPPORTED_QUANTIZATION.get(quantization_config.version)
+                quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
                 raise NotImplementedError(
                     "Quantization type '%s' is not yet implemented."
@@ -3126,7 +3133,7 @@ class MistralLoader(ModelLoader):
         quantization_config = getattr(model.config, "quantization_config", None)
         if quantization_config:
             if quantization_config.quant_method == "awq":
-                quant_type = _SUPPORTED_QUANTIZATION.get(quantization_config.version)
+                quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
                 raise NotImplementedError(
                     "Quantization type '%s' is not yet implemented. "
@@ -3262,7 +3269,7 @@ class Qwen2Loader(ModelLoader):
         if quantization_config:
             quant_type = None
             if quantization_config.quant_method == "awq":
-                quant_type = _SUPPORTED_QUANTIZATION.get(quantization_config.version)
+                quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
                 raise NotImplementedError(
                     "Quantization type '%s' is not yet implemented. "
@@ -3405,7 +3412,7 @@ class Qwen3Loader(ModelLoader):
         if quantization_config:
             quant_type = None
             if quantization_config.quant_method == "awq":
-                quant_type = _SUPPORTED_QUANTIZATION.get(quantization_config.version)
+                quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
                 raise NotImplementedError(
                     "Quantization type '%s' is not yet implemented. "
@@ -3819,7 +3826,7 @@ class Phi3Loader(ModelLoader):
         if quantization_config:
             quant_type = None
             if quantization_config.quant_method == "awq":
-                quant_type = _SUPPORTED_QUANTIZATION.get(quantization_config.version)
+                quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
                 raise NotImplementedError(
                     "Quantization type '%s' is not yet implemented. "

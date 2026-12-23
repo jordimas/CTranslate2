@@ -9,10 +9,10 @@ as the inventory and track CT2's converter and runtime coverage for each entry.
 The [quality runner](check_awq.py) already checks conversion and measures prefill
 and cached-decode agreement one sample at a time. The checks below extend
 coverage to packed tensors, batching, long contexts, and release qualification.
-CUDA qualification is pending. A float32 CPU fixture verified scoring and
-decode alignment. Synthetic metrics verified pass/fail handling.
-See the [first execution results](awq-test-results.md) for the importer defects
-and the CUDA preflight outcome.
+A float32 CPU fixture verified scoring and decode alignment. Synthetic
+metrics verified pass/fail handling. See the [first execution
+results](awq-test-results.md) for the importer defects and the Tesla T4 pilot
+results.
 
 ## 1. Build the checkpoint matrix
 

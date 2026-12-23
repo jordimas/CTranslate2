@@ -229,8 +229,11 @@ Transformers model directory as `source`.
 ```python
 from pathlib import Path
 
-from gptqmodel import CalibrationConfig, GPTQModel
+import gptqmodel
+import torch
+from gptqmodel import GPTQModel
 from gptqmodel.quantization import AWQConfig, FORMAT
+from gptqmodel.utils.backend import BACKEND
 from transformers import AutoTokenizer
 
 source = "Qwen/Qwen2.5-0.5B-Instruct"
@@ -239,8 +242,15 @@ lines = Path("calibration.txt").read_text(encoding="utf-8").splitlines()
 calibration = [line.strip() for line in lines if line.strip()]
 
 config = AWQConfig(bits=4, group_size=128, sym=False, format=FORMAT.GEMM)
-model = GPTQModel.load(source, quantize_config=config)
-model.quantize(CalibrationConfig(dataset=calibration, batch_size=1))
+model = GPTQModel.load(source, quantize_config=config, dtype=torch.float16)
+calibration_config = getattr(gptqmodel, "CalibrationConfig", None)
+if calibration_config is None:
+    model.quantize(calibration, batch_size=1, backend=BACKEND.AWQ_TORCH)
+else:
+    model.quantize(
+        calibration_config(dataset=calibration, batch_size=1),
+        backend=BACKEND.AWQ_TORCH,
+    )
 model.save(output)
 AutoTokenizer.from_pretrained(source).save_pretrained(output)
 ```

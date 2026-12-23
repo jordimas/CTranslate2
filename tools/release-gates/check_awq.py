@@ -75,10 +75,12 @@ def check(args, calibration, evaluation_text, directory):
     if torch.cuda.get_device_capability() < (7, 5):
         raise RuntimeError("CTranslate2 AWQ requires CUDA compute capability 7.5 or newer")
 
+    import gptqmodel
     import numpy as np
     import transformers
-    from gptqmodel import CalibrationConfig, GPTQModel
+    from gptqmodel import GPTQModel
     from gptqmodel.quantization import AWQConfig, FORMAT
+    from gptqmodel.utils.backend import BACKEND
     from huggingface_hub import snapshot_download
 
     source = args.model
@@ -89,18 +91,29 @@ def check(args, calibration, evaluation_text, directory):
     if any(len(ids) < 2 for ids in evaluation):
         raise ValueError("Every evaluation sample must contain at least two tokens")
 
-    awq_dir = directory / "awq"
+    awq_dir = args.awq_checkpoint or directory / "awq"
     ct2_dir = directory / "ct2"
-    print("Scoring the source checkpoint and exporting AWQ", file=sys.stderr)
+    print("Scoring the dense source checkpoint", file=sys.stderr)
     config = AWQConfig(
-        bits=4, group_size=args.group_size, sym=False, format=FORMAT(args.format)
+        bits=4,
+        group_size=args.group_size,
+        sym=False,
+        format=FORMAT(args.format),
+        offload_to_disk=False,
     )
-    model = GPTQModel.load(source, quantize_config=config, device="cuda")
-    model.model.eval()
+    model = GPTQModel.load(source, quantize_config=config, device="cuda", dtype=torch.float16)
+    model.model.to("cuda").eval()
     dense = np.concatenate([reference_nll(model, ids) for ids in evaluation])
-    model.quantize(CalibrationConfig(dataset=calibration, batch_size=1))
-    model.save(str(awq_dir))
-    tokenizer.save_pretrained(awq_dir)
+    backend = BACKEND.AWQ_TORCH if args.format == "gemm" else BACKEND.AUTO
+    if args.awq_checkpoint is None:
+        print("Quantizing and exporting the AWQ checkpoint", file=sys.stderr)
+        calibration_config = getattr(gptqmodel, "CalibrationConfig", None)
+        if calibration_config is None:
+            model.quantize(calibration, batch_size=1, backend=backend)
+        else:
+            model.quantize(calibration_config(dataset=calibration, batch_size=1), backend=backend)
+        model.save(str(awq_dir))
+        tokenizer.save_pretrained(awq_dir)
     del model
     gc.collect()
     torch.cuda.empty_cache()
@@ -112,11 +125,13 @@ def check(args, calibration, evaluation_text, directory):
         raise ValueError(f"Exported AWQ metadata does not match {expected}")
 
     print("Converting the exported checkpoint and running CT2 prefill and decode", file=sys.stderr)
-    ctranslate2.converters.TransformersConverter(str(awq_dir)).convert(str(ct2_dir))
+    ctranslate2.converters.TransformersConverter(
+        str(awq_dir), load_as_float16=True
+    ).convert(str(ct2_dir))
     ct2_scores, continuations = check_ct2(ct2_dir, tokenizer, evaluation, args.decode_steps)
 
     print("Reloading the AWQ export as the reference", file=sys.stderr)
-    reference = GPTQModel.load(str(awq_dir), device="cuda")
+    reference = GPTQModel.load(str(awq_dir), device="cuda", backend=backend)
     reference.model.eval()
     packed = np.concatenate([reference_nll(reference, ids) for ids in evaluation])
     decode_errors = [
@@ -150,6 +165,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", required=True, help="Hub model ID or local checkpoint")
     parser.add_argument("--revision", help="Hub revision. Pin a commit for repeatable checks.")
+    parser.add_argument(
+        "--awq-checkpoint", type=Path, help="Reuse a local GPTQModel export of the source model"
+    )
     parser.add_argument("--calibration", required=True, type=Path, help="One sample per line")
     parser.add_argument(
         "--evaluation", required=True, type=Path, help="Held-out samples, one per line"
@@ -161,6 +179,8 @@ def main():
     parser.add_argument("--max-quantization-nll-increase", type=float, required=True)
     parser.add_argument("--max-ct2-token-nll-mae", type=float, required=True)
     args = parser.parse_args()
+    if args.awq_checkpoint is not None and not args.awq_checkpoint.is_dir():
+        parser.error("--awq-checkpoint must point to a local checkpoint directory")
     if args.group_size < 1 or args.max_tokens < 2 or args.decode_steps < 2:
         parser.error("Use a positive group size and at least two tokens and decode steps")
     limits = {

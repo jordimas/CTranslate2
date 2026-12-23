@@ -191,60 +191,58 @@ BF16.
 
 * NVIDIA GPU with Compute Capability >= 7.5
 
-CTranslate2 internally handles the compute type for AWQ quantization. AWQ is
-not currently supported by the MPS backend.
-In this mode, all model weights are stored in half precision and all layers are run in half precision. Other parameters like scale and zero are stored in ``int32``.
-
-Currently, CTranslate2 only supports the GEMM and GEMV kernels for AWQ quantization.
+CTranslate2 selects FP16 compute for AWQ models. Quantized weights and zero
+points are packed into `int32` tensors, and the CUDA kernels use FP16 scales.
 
 #### Supported input format
 
-The converter reads Transformers checkpoints in the AutoAWQ format, identified by
-`"quant_method": "awq"` in the `quantization_config` section of `config.json`.
-AWQ checkpoints saved in the `compressed-tensors` format, such as those produced
-by [LLM Compressor](https://github.com/vllm-project/llm-compressor), are not
-supported.
+The converter reads 4-bit Transformers checkpoints in the AutoAWQ GEMM or GEMV
+layout. Check `config.json` for `"quant_method": "awq"`, `"bits": 4`, and
+`"version": "gemm"` or `"version": "gemv"` in `quantization_config`. This
+includes existing AutoAWQ checkpoints and compatible exports from GPTQModel.
+AWQ checkpoints saved as `compressed-tensors`, such as LLM Compressor exports,
+require a different importer.
 
-AWQ conversion is available for the Gemma 3, Gemma 4, Llama, Mistral, Phi-3,
-Qwen2 and Qwen3 model families.
+For this workflow, use Llama, Mistral, Phi-3, Qwen2 (including Qwen2.5 text
+models), or dense Qwen3. The converter also has an AWQ path for Gemma 3.
+Gemma 4 AWQ conversion still requires changes to read top-level AWQ metadata
+and apply rotary permutations to packed Q/K projections. Qwen3.5 and Qwen3.8
+AWQ checkpoints are currently unsupported.
 
 #### Quantizing your own model
 
-You can skip this step if you already have a checkpoint in the AutoAWQ format.
-
-[AutoAWQ](https://github.com/casper-hansen/AutoAWQ) is deprecated and no longer
-maintained, so install it in a separate environment with the last versions it
-was tested with. It may not support recent model architectures.
+If you already have a compatible checkpoint, skip to [Converting and
+running](#converting-and-running). For new checkpoints, use
+[GPTQModel](https://github.com/ModelCloud/GPTQModel/wiki/AWQ) with a compatible
+CUDA-enabled PyTorch build.
 
 ```bash
-python -m venv awq-env && source awq-env/bin/activate
-pip install torch==2.6.0 transformers==4.51.3 autoawq==0.2.9
+python -m venv awq-env
+source awq-env/bin/activate
+python -m pip install gptqmodel transformers
 ```
 
-Quantize a Transformers model, either a Hugging Face Hub name or a local
-directory, on an NVIDIA GPU:
+Save representative input text in `calibration.txt`, with one sample per line.
+The example uses the Qwen2.5 0.5B text model. You can also supply a local
+Transformers model directory as `source`.
 
 ```python
-from awq import AutoAWQForCausalLM
+from pathlib import Path
+
+from gptqmodel import CalibrationConfig, GPTQModel
+from gptqmodel.quantization import AWQConfig, FORMAT
 from transformers import AutoTokenizer
 
-source, output = "my-model-hf", "my-model-awq"
+source = "Qwen/Qwen2.5-0.5B-Instruct"
+output = "my-model-awq"
+lines = Path("calibration.txt").read_text(encoding="utf-8").splitlines()
+calibration = [line.strip() for line in lines if line.strip()]
 
-model = AutoAWQForCausalLM.from_pretrained(source)
-tokenizer = AutoTokenizer.from_pretrained(source)
-
-model.quantize(
-    tokenizer,
-    quant_config={
-        "w_bit": 4,
-        "q_group_size": 128,
-        "zero_point": True,
-        "version": "GEMM",  # or "GEMV"
-    },
-)
-
-model.save_quantized(output)
-tokenizer.save_pretrained(output)
+config = AWQConfig(bits=4, group_size=128, sym=False, format=FORMAT.GEMM)
+model = GPTQModel.load(source, quantize_config=config)
+model.quantize(CalibrationConfig(dataset=calibration, batch_size=1))
+model.save(output)
+AutoTokenizer.from_pretrained(source).save_pretrained(output)
 ```
 
 #### Converting and running

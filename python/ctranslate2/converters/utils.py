@@ -7,32 +7,14 @@ def fuse_linear(spec, layers):
 
     if isinstance(layers[0].weight, np.ndarray):
         concatenate = np.concatenate
-        zeros = np.zeros
     else:
         import torch
 
         concatenate = torch.cat
-        zeros = torch.zeros
 
     spec.weight = concatenate([layer.weight for layer in layers])
-
-    bias_dtype = None
-    for layer in layers:
-        if layer.has_bias():
-            bias_dtype = layer.bias.dtype
-            break
-
-    if bias_dtype is not None:
-        spec.bias = concatenate(
-            [
-                (
-                    layer.bias
-                    if layer.has_bias()
-                    else zeros([layer.weight.shape[0]], dtype=bias_dtype)
-                )
-                for layer in layers
-            ]
-        )
+    output_sizes = [layer.weight.shape[0] for layer in layers]
+    _fuse_linear_bias(spec, layers, output_sizes, concatenate)
 
 
 def fuse_linear_prequant(spec, layers, axis):
@@ -52,6 +34,30 @@ def fuse_linear_prequant(spec, layers, axis):
             param,
             concatenate([getattr(layer, param) for layer in layers], axis=axis),
         )
+
+    # Scales preserve one entry per output channel in both packed layouts.
+    output_sizes = [layer.weight_scale.shape[axis] for layer in layers]
+    _fuse_linear_bias(spec, layers, output_sizes, concatenate)
+
+
+def _fuse_linear_bias(spec, layers, output_sizes, concatenate):
+    reference = next((layer.bias for layer in layers if layer.has_bias()), None)
+    if reference is None:
+        return
+    if isinstance(reference, np.ndarray):
+
+        def zeros(size):
+            return np.zeros(size, dtype=reference.dtype)
+
+    else:
+        zeros = reference.new_zeros
+
+    spec.bias = concatenate(
+        [
+            layer.bias if layer.has_bias() else zeros((size,))
+            for layer, size in zip(layers, output_sizes)
+        ]
+    )
 
 
 def permute_for_sliced_rotary(weight, num_heads, rotary_dim=None):

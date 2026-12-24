@@ -1,6 +1,12 @@
 import numpy as np
 
 
+def _bias_zeros(reference_bias, size):
+    if isinstance(reference_bias, np.ndarray):
+        return np.zeros([size], dtype=reference_bias.dtype)
+    return reference_bias.new_zeros((size,))
+
+
 def fuse_linear(spec, layers):
     if not layers:
         raise ValueError("Cannot fuse linear layers: at least one layer is required")
@@ -13,8 +19,24 @@ def fuse_linear(spec, layers):
         concatenate = torch.cat
 
     spec.weight = concatenate([layer.weight for layer in layers])
-    output_sizes = [layer.weight.shape[0] for layer in layers]
-    _fuse_linear_bias(spec, layers, output_sizes, concatenate)
+
+    reference_bias = None
+    for layer in layers:
+        if layer.has_bias():
+            reference_bias = layer.bias
+            break
+
+    if reference_bias is not None:
+        spec.bias = concatenate(
+            [
+                (
+                    layer.bias
+                    if layer.has_bias()
+                    else _bias_zeros(reference_bias, layer.weight.shape[0])
+                )
+                for layer in layers
+            ]
+        )
 
 
 def fuse_linear_prequant(spec, layers, axis):
@@ -35,29 +57,25 @@ def fuse_linear_prequant(spec, layers, axis):
             concatenate([getattr(layer, param) for layer in layers], axis=axis),
         )
 
-    # Scales preserve one entry per output channel in both packed layouts.
-    output_sizes = [layer.weight_scale.shape[axis] for layer in layers]
-    _fuse_linear_bias(spec, layers, output_sizes, concatenate)
+    reference_bias = None
+    for layer in layers:
+        if layer.has_bias():
+            reference_bias = layer.bias
+            break
 
-
-def _fuse_linear_bias(spec, layers, output_sizes, concatenate):
-    reference = next((layer.bias for layer in layers if layer.has_bias()), None)
-    if reference is None:
-        return
-    if isinstance(reference, np.ndarray):
-
-        def zeros(size):
-            return np.zeros(size, dtype=reference.dtype)
-
-    else:
-        zeros = reference.new_zeros
-
-    spec.bias = concatenate(
-        [
-            layer.bias if layer.has_bias() else zeros((size,))
-            for layer, size in zip(layers, output_sizes)
-        ]
-    )
+    if reference_bias is not None:
+        # Pre-quantized AWQ layers store the output features on the fused axis
+        # (weight_scale has shape [in // group, out] for GEMM and [out, ...] for GEMV).
+        spec.bias = concatenate(
+            [
+                (
+                    layer.bias
+                    if layer.has_bias()
+                    else _bias_zeros(reference_bias, layer.weight_scale.shape[axis])
+                )
+                for layer in layers
+            ]
+        )
 
 
 def permute_for_sliced_rotary(weight, num_heads, rotary_dim=None):

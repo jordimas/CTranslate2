@@ -104,6 +104,11 @@ def test_translator_properties():
     assert translator.num_translators == 2
     assert translator.num_queued_batches == 0
 
+    with pytest.raises(ValueError, match="inter_threads"):
+        ctranslate2.Translator(_get_model_path(), inter_threads=0)
+    with pytest.raises(ValueError, match="inter_threads"):
+        ctranslate2.Generator(_get_model_path(), inter_threads=0)
+
 
 def test_compute_type():
     model_path = _get_model_path()
@@ -353,6 +358,22 @@ def test_callback_hypothesis_id():
     )
 
     assert len(hypotheses) == 3
+
+
+@pytest.mark.parametrize("return_alternatives", [False, True])
+def test_sampling_topk_smaller_than_beam_candidates(return_alternatives):
+    source = ["آ", "ت", "ز", "م", "و", "ن"]
+    translator = _get_transliterator()
+    options = dict(beam_size=5, return_alternatives=return_alternatives)
+
+    for sampling_topk in (2, 9):
+        with pytest.raises(ValueError, match="at least 10"):
+            translator.translate_batch([source], sampling_topk=sampling_topk, **options)
+
+    for sampling_topk in (0, 1, 10):
+        assert translator.translate_batch(
+            [source], sampling_topk=sampling_topk, **options
+        )
 
 
 def test_callback_batch_id():

@@ -762,6 +762,69 @@ class TestGeneration:
         results.close()
 
 
+@test_utils.only_on_linux
+@test_utils.on_available_devices
+@pytest.mark.parametrize("architecture", ["gpt2", "bert"])
+def test_transformers_forward_batch_invalid_inputs(tmp_dir, device, architecture):
+    import transformers
+
+    words = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "a", "b", "c"]
+    vocabulary = tmp_dir.join("vocab.txt")
+    vocabulary.write("\n".join(words))
+    tokenizer = transformers.BertTokenizer(
+        str(vocabulary), bos_token="[CLS]", eos_token="[SEP]"
+    )
+    config_class, model_class, runtime = {
+        "gpt2": (
+            transformers.GPT2Config,
+            transformers.GPT2LMHeadModel,
+            ctranslate2.Generator,
+        ),
+        "bert": (
+            transformers.BertConfig,
+            transformers.BertModel,
+            ctranslate2.Encoder,
+        ),
+    }[architecture]
+    config = config_class(
+        vocab_size=len(words),
+        hidden_size=16,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        intermediate_size=32,
+    )
+
+    model_dir = str(tmp_dir.join(architecture))
+    model_class(config).save_pretrained(model_dir)
+    tokenizer.save_pretrained(model_dir)
+    converter = ctranslate2.converters.TransformersConverter(model_dir)
+    output_dir = converter.convert(str(tmp_dir.join("ctranslate2_model")))
+    forward = runtime(output_dir, device=device).forward_batch
+
+    def array(values):
+        return ctranslate2.StorageView.from_array(np.array(values, np.int32))
+
+    ids = array([[5, 6], [5, 6]])
+    invalid_inputs = [
+        (([[5, len(words)]],), "outside the vocabulary"),
+        (([[5, 10**9]],), "outside the vocabulary"),
+        (([[5, 2**32 + 1]],), "does not fit in int32"),
+        (([[], []],), "non-empty"),
+        ((ids, array([0, 0])), "non-empty"),
+        ((ids, array([-1, 2])), "lengths"),
+        ((ids, array([3, 2])), "lengths"),
+    ]
+    for args, message in invalid_inputs:
+        with pytest.raises(ValueError, match=message):
+            forward(*args)
+
+    if architecture == "bert":
+        with pytest.raises(ValueError, match="does not fit in int32"):
+            forward([[5, 6]], token_type_ids=[[0, 2**32 + 1]])
+
+    forward([[], [5, 6]])
+
+
 class TestWhisper:
     @classmethod
     def teardown_class(cls):
@@ -967,7 +1030,7 @@ class TestWhisper:
 
     @test_utils.only_on_linux
     @test_utils.on_available_devices
-    def test_transformers_whisper_align_invalid_num_frames(self, tmp_dir, device):
+    def test_transformers_whisper_invalid_inputs(self, tmp_dir, device):
         model_name = "openai/whisper-tiny.en"
         converter = ctranslate2.converters.TransformersConverter(model_name)
         output_dir = str(tmp_dir.join("ctranslate2_model"))
@@ -990,6 +1053,27 @@ class TestWhisper:
         )
         with pytest.raises(ValueError, match="Invalid num_frames value"):
             model.align(mel_features, [50257], [[220], [220]], [2200, 3001])
+
+        for width in (0, 2):
+            with pytest.raises(ValueError, match="median filter width"):
+                model.align(
+                    mel_features,
+                    [50257],
+                    [[220], [220]],
+                    3000,
+                    median_filter_width=width,
+                )
+
+        # The vocabulary size, then a value that does not fit in 32 bits.
+        for bad_id in (51864, 2**32 + 1):
+            prompt = [50360, bad_id, 50257, 50362]
+            for call in (
+                lambda: model.generate(mel_features, [prompt] * 2),
+                lambda: model.align(mel_features, [50257], [[bad_id]] * 2, 3000),
+                lambda: model.align(mel_features, [bad_id], [[220]] * 2, 3000),
+            ):
+                with pytest.raises(ValueError, match="outside the vocabulary"):
+                    call()
 
     @test_utils.only_on_linux
     @test_utils.on_available_devices
@@ -1892,3 +1976,70 @@ def test_transformers_llama3_rope_scaling(clear_transformers_cache, tmp_dir):
 
     assert logits.shape == ref_logits.shape
     np.testing.assert_array_almost_equal(logits, ref_logits)
+
+
+@test_utils.only_on_linux
+@pytest.mark.parametrize("version", ["gemm", "gemv"])
+def test_phi3_awq_splits_gate_up_proj_on_the_output_axis(version):
+    import torch
+    import transformers
+
+    from ctranslate2.converters.transformers import Phi3Loader
+
+    class FakeAwqLinear(torch.nn.Module):
+        """AWQ layout: GEMM stores the output features on axis 1, GEMV on axis 0."""
+
+        def __init__(self, in_features, out_features, group_size=32, bits=4):
+            super().__init__()
+            pack = 32 // bits
+            if version == "gemm":
+                shapes = {
+                    "qweight": (in_features, out_features // pack),
+                    "qzeros": (in_features // group_size, out_features // pack),
+                    "scales": (in_features // group_size, out_features),
+                }
+            else:
+                shapes = {
+                    "qweight": (out_features, in_features // pack),
+                    "qzeros": (out_features, in_features // group_size // pack),
+                    "scales": (out_features, in_features // group_size),
+                }
+            for name, shape in shapes.items():
+                dtype = torch.float16 if name == "scales" else torch.int32
+                self.__dict__[name] = torch.zeros(shape, dtype=dtype)
+
+    config = transformers.Phi3Config(
+        vocab_size=128,
+        hidden_size=64,
+        intermediate_size=128,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=16,
+        max_position_embeddings=64,
+        original_max_position_embeddings=32,
+        pad_token_id=0,
+        bos_token_id=1,
+        eos_token_id=2,
+    )
+    model = transformers.Phi3ForCausalLM(config).eval()
+    model.config.quantization_config = mock.Mock(
+        quant_method="awq", version=version, group_size=32, bits=4
+    )
+    qkv_out = config.num_attention_heads * config.head_dim + 2 * (
+        config.num_key_value_heads * config.head_dim
+    )
+    for layer in model.model.layers:
+        layer.self_attn.qkv_proj = FakeAwqLinear(64, qkv_out)
+        layer.self_attn.o_proj = FakeAwqLinear(64, 64)
+        layer.mlp.gate_up_proj = FakeAwqLinear(64, 2 * 128)
+        layer.mlp.down_proj = FakeAwqLinear(128, 64)
+
+    spec = Phi3Loader().get_model_spec(model)
+    ffn = spec.decoder.layer[0].ffn
+    if version == "gemm":
+        expected_shape = (64, 16)
+    else:
+        expected_shape = (128, 8)
+    assert ffn.linear_0.weight.shape == expected_shape
+    assert ffn.linear_0_noact.weight.shape == expected_shape

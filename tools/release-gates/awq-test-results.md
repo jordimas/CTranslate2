@@ -312,3 +312,58 @@ The first-token delay dominated both requests. The smaller AWQ files
 support keeping it as an import option and evaluating it for workloads
 where GPU capacity is the deciding constraint. This run did not establish
 whether AWQ lets a larger model fit on the T4.
+
+## TinyLlama AWQ runtime comparison on T4
+
+All three runtimes used [TinyLlama 1.1B Chat v1.0 AWQ at `2e78382`](https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-AWQ/tree/2e78382c2b2faaea451c75e11f8df72ddd2d1e39),
+a 4-bit GEMM checkpoint with group size 128 and zero points, on a Tesla T4
+with driver 550.90.07. CTranslate2 4.9.4 was built from `889a6ff7` with
+CUDA 11.8 and imported the packed weights with FP16 loading. LMDeploy used
+the TurboMind backend. vLLM 0.20.2 ran in a Debian Bookworm container with
+CUDA 12.9, Marlin linear kernels, Triton attention, and CUDA graphs for decode.
+
+Each runtime received identical 38-token input IDs for the heat-pump chat
+prompt and used batch size one, greedy decoding, and disabled prefix caching.
+Each process warmed up once, then generated exactly 128 new tokens in each of
+five timed calls. First-token latency is the median of five separate calls
+that each generated one new token. Timing includes prompt processing and
+excludes model initialization and tokenization. Throughput divides 128 by
+the median generation time. Each successful process completed within 60 seconds.
+
+| Runtime | First token (ms) | 128-token generation (s) | Output tokens/s |
+| --- | ---: | ---: | ---: |
+| LMDeploy 0.18.0 TurboMind AWQ | 9.73 | 0.512 | 249.9 |
+| vLLM 0.20.2 AWQ Marlin | 26.67 | 0.676 | 189.3 |
+| CTranslate2 4.9.4 AWQ GEMM | 96.42 | 1.075 | 119.1 |
+
+TurboMind delivered 2.10× CTranslate2's throughput and vLLM delivered 1.59×
+for this workload. These are end-to-end request timings, including runtime
+and scheduler overhead. The smoke check verified output length and nonempty
+decoded text. Output quality and token-level parity across these runtimes
+were outside this comparison.
+
+The original Gemma 3 1B AWQ checkpoint produced no external-runtime timing
+on this T4. TurboMind rejected the architecture, and vLLM rejected FP16 for
+`gemma3_text` because of numerical instability.
+
+### Per-call timings
+
+Each list is in execution order, in milliseconds.
+
+| Runtime | First-token calls (ms) | 128-token calls (ms) |
+| --- | --- | --- |
+| TurboMind | 6.962, 9.827, 9.347, 9.746, 9.727 | 513.047, 509.991, 512.651, 511.027, 512.265 |
+| vLLM | 26.971, 25.632, 26.669, 26.909, 24.107 | 675.516, 676.169, 677.060, 672.217, 676.779 |
+| CTranslate2 | 97.482, 96.506, 95.617, 96.418, 96.379 | 1,073.125, 1,074.942, 1,074.998, 1,077.800, 1,077.142 |
+
+#### Prompt before applying the chat template
+
+> Explain how a heat pump heats a home in winter. Give a concrete example and use plain language.
+
+#### Input token IDs
+
+```text
+529 29989 1792 29989 29958 13 9544 7420 920 263 12871 282 3427 540 1446
+263 3271 297 13851 29889 25538 263 18387 1342 322 671 8656 4086 29889 2
+13 29966 29989 465 22137 29989 29958 13
+```

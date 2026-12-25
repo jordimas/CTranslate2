@@ -15,6 +15,7 @@
     .table-scroll { overflow-x: auto; margin: 1rem 0; }
     table { width: 100%; border-collapse: collapse; font-size: .95rem; }
     caption { text-align: left; font-weight: 600; margin-bottom: .4rem; }
+    caption small { display: block; font-weight: 400; color: #526078; }
     th, td { padding: .45rem .6rem; border-bottom: 1px solid #d7dfe9; text-align: left; }
     thead th { background: #edf2f7; }
     td { font-variant-numeric: tabular-nums; }
@@ -66,7 +67,9 @@
     <h3>Results</h3>
     <div class="table-scroll">
       <table>
-        <caption>Dolly 15K throughput in output tokens/s</caption>
+        <caption>Dolly 15K throughput in output tokens/s
+          <small>Results first committed <time datetime="2026-12-25T08:45:46Z">25 December 2026 at 08:45:46 UTC</time>. Exact calculation time unavailable.</small>
+        </caption>
         <thead>
           <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th></tr>
         </thead>
@@ -84,7 +87,9 @@
       <summary>Latency, throughput, completion counts, and GPU memory</summary>
     <div class="table-scroll">
       <table>
-        <caption>Serial</caption>
+        <caption>Serial
+          <small>Results first committed <time datetime="2026-12-25T08:45:46Z">25 December 2026 at 08:45:46 UTC</time>. Exact calculation time unavailable.</small>
+        </caption>
         <thead>
           <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak GPU memory (MiB)</th></tr>
         </thead>
@@ -109,7 +114,9 @@
     </div>
     <div class="table-scroll">
       <table>
-        <caption>Bursts of eight</caption>
+        <caption>Bursts of eight
+          <small>Results first committed <time datetime="2026-12-25T08:45:46Z">25 December 2026 at 08:45:46 UTC</time>. Exact calculation time unavailable.</small>
+        </caption>
         <thead>
           <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak GPU memory (MiB)</th></tr>
         </thead>
@@ -164,7 +171,9 @@
       <a href="docs/quantization.md#4-bit-awq">AWQ format and architecture support</a></p>
     <div class="table-scroll">
       <table>
-        <caption>Gemma 3 1B generation medians</caption>
+        <caption>Gemma 3 1B generation medians
+          <small>Results first committed <time datetime="2026-12-25T08:45:46Z">25 December 2026 at 08:45:46 UTC</time>. Exact calculation time unavailable.</small>
+        </caption>
         <thead>
           <tr><th scope="col">GPU</th><th scope="col">Precision</th><th scope="col">First token (ms)</th>
             <th scope="col">128 tokens (s)</th><th scope="col">Output tokens/s</th><th scope="col">Model load (s)</th></tr>

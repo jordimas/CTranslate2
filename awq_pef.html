@@ -151,7 +151,10 @@
       <a href="tools/awq_cpu/README.md">experimental AWQ path</a>. The AWQ projections used
       4-bit weights, INT8 activations and AVX-512 VNNI. The baseline used
       <code>int8_float32</code> from dense weights. Both used INT8 embeddings and output heads.</p>
-    <p><strong>Provisional Qwen3 AWQ results.</strong> The first run preceded the 14 GiB process limit. A repeat with the same limit as the other runs is pending.</p>
+    <p>AWQ finished the short burst in 48.66 seconds on Llama and 47.57 seconds on Qwen2.5,
+      compared with 58.22 and 55.41 seconds for INT8. Each configuration completed at most
+      one burst. Qwen3 INT8 reached the deadline on two bursts and hit the 14 GiB address-space
+      limit on the long burst. Its zero throughput reflects no completed requests.</p>
     <p>Each run used the same 96 Dolly rows for both precisions, shuffled in length-matched bursts
       with seed 2026. The GPU run used a different order. Greedy decoding stopped at a stop token
       or 128 new tokens. Each length band had 60 seconds per batch size after warm-up.
@@ -163,7 +166,7 @@
     <div class="table-scroll">
       <table>
         <caption>CPU throughput and peak process memory
-          <small>Calculated <time datetime="2026-12-25T09:18:59Z">25 Dec 2026 09:18:59 UTC</time></small>
+          <small>Calculated <time datetime="2026-12-25T09:25:46Z">25 Dec 2026 09:25:46 UTC</time></small>
         </caption>
         <thead>
           <tr><th scope="col">Model · precision</th><th scope="col">Last result (UTC)</th><th scope="col">Serial tokens/s</th><th scope="col">Burst tokens/s</th><th scope="col">Peak RSS (GiB)</th></tr>
@@ -173,7 +176,7 @@
           <tr><th scope="row">Llama 3.1 8B · INT8</th><td><time datetime="2026-12-25T09:18:57Z">25 Dec 2026 09:18:57</time></td><td>2.13</td><td>4.39</td><td>13.37</td></tr>
           <tr><th scope="row">Qwen2.5 7B · AWQ</th><td><time datetime="2026-12-25T08:59:22Z">25 Dec 2026 08:59:22</time></td><td>2.13</td><td>4.88</td><td>9.28</td></tr>
           <tr><th scope="row">Qwen2.5 7B · INT8</th><td><time datetime="2026-12-25T09:05:42Z">25 Dec 2026 09:05:42</time></td><td>2.84</td><td>4.83</td><td>12.45</td></tr>
-          <tr><th scope="row">Qwen3 8B · AWQ</th><td><time datetime="2026-12-25T08:47:19Z">25 Dec 2026 08:47:19</time></td><td>2.13</td><td>5.29</td><td>14.30</td></tr>
+          <tr><th scope="row">Qwen3 8B · AWQ</th><td><time datetime="2026-12-25T09:25:43Z">25 Dec 2026 09:25:43</time></td><td>2.13</td><td>5.29</td><td>11.08</td></tr>
           <tr><th scope="row">Qwen3 8B · INT8</th><td><time datetime="2026-12-25T08:52:58Z">25 Dec 2026 08:52:58</time></td><td>1.42</td><td>0.00</td><td>13.45</td></tr>
         </tbody>
       </table>
@@ -187,7 +190,7 @@
     <div class="table-scroll">
       <table>
         <caption>CPU · Serial
-          <small>Calculated <time datetime="2026-12-25T09:18:59Z">25 Dec 2026 09:18:59 UTC</time></small>
+          <small>Calculated <time datetime="2026-12-25T09:25:46Z">25 Dec 2026 09:25:46 UTC</time></small>
         </caption>
         <thead>
           <tr><th scope="col">Model · precision</th><th scope="col">Completed / submitted</th><th scope="col">Timeouts</th><th scope="col">Failures</th><th scope="col">First token by length (s)</th><th scope="col">Completion median / p95 (s)</th><th scope="col">Requests/s</th><th scope="col">Median new tokens</th></tr>
@@ -197,7 +200,7 @@
           <tr><th scope="row">Llama 3.1 8B · INT8</th><td>3 / 6</td><td>3</td><td>0</td><td>0.62 / 1.56 / 3.93</td><td>40.22 / 54.93</td><td>0.017</td><td>128.0</td></tr>
           <tr><th scope="row">Qwen2.5 7B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.57 / 1.46 / 3.44</td><td>36.96 / 41.60</td><td>0.017</td><td>128.0</td></tr>
           <tr><th scope="row">Qwen2.5 7B · INT8</th><td>4 / 7</td><td>3</td><td>0</td><td>0.46 / 2.70 / 4.48</td><td>26.81 / 36.98</td><td>0.022</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen3 8B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.50 / 1.23 / 6.14</td><td>41.29 / 49.48</td><td>0.017</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen3 8B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.63 / 1.68 / 3.84</td><td>50.78 / 53.44</td><td>0.017</td><td>128.0</td></tr>
           <tr><th scope="row">Qwen3 8B · INT8</th><td>2 / 5</td><td>3</td><td>0</td><td>1.78 / 2.28 / 10.53</td><td>46.70 / 47.30</td><td>0.011</td><td>128.0</td></tr>
         </tbody>
       </table>
@@ -205,7 +208,7 @@
     <div class="table-scroll">
       <table>
         <caption>CPU · Bursts of eight
-          <small>Calculated <time datetime="2026-12-25T09:18:59Z">25 Dec 2026 09:18:59 UTC</time></small>
+          <small>Calculated <time datetime="2026-12-25T09:25:46Z">25 Dec 2026 09:25:46 UTC</time></small>
         </caption>
         <thead>
           <tr><th scope="col">Model · precision</th><th scope="col">Completed / submitted</th><th scope="col">Timeouts</th><th scope="col">Failures</th><th scope="col">First token by length (s)</th><th scope="col">Completion median / p95 (s)</th><th scope="col">Requests/s</th><th scope="col">Median new tokens</th></tr>
@@ -215,7 +218,7 @@
           <tr><th scope="row">Llama 3.1 8B · INT8</th><td>8 / 32</td><td>24</td><td>0</td><td>2.34 / 24.89 / 41.82</td><td>58.22 / 58.22</td><td>0.044</td><td>128.0</td></tr>
           <tr><th scope="row">Qwen2.5 7B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>3.12 / 31.32 / 34.97</td><td>47.57 / 47.57</td><td>0.044</td><td>128.0</td></tr>
           <tr><th scope="row">Qwen2.5 7B · INT8</th><td>8 / 32</td><td>24</td><td>0</td><td>3.14 / 26.70 / 36.27</td><td>55.41 / 55.41</td><td>0.044</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen3 8B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>1.37 / 22.83 / 40.24</td><td>56.10 / 56.10</td><td>0.044</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen3 8B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>3.16 / 30.79 / 48.33</td><td>58.28 / 58.28</td><td>0.044</td><td>128.0</td></tr>
           <tr><th scope="row">Qwen3 8B · INT8</th><td>0 / 24</td><td>16</td><td>8</td><td>1.81 / 24.89 / —</td><td>— / —</td><td>0.000</td><td>—</td></tr>
         </tbody>
       </table>

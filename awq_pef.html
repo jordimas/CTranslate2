@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CTranslate2 AWQ performance benchmarks</title>
+  <style>
+    body { margin: 3rem auto; max-width: 62rem; padding: 0 1rem; font: 1rem/1.55 system-ui, sans-serif; color: #182338; }
+    h1 { line-height: 1.15; }
+    h2 { margin: 2rem 0 .5rem; font-size: 1.35rem; }
+    h3 { margin: 1.5rem 0 .35rem; font-size: 1.1rem; }
+    p { margin: .35rem 0 1rem; }
+    a { color: #1454a0; }
+    code { font-size: .95em; }
+    .table-scroll { overflow-x: auto; margin: 1rem 0; }
+    table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+    caption { text-align: left; font-weight: 600; margin-bottom: .4rem; }
+    th, td { padding: .45rem .6rem; border-bottom: 1px solid #d7dfe9; text-align: left; }
+    thead th { background: #edf2f7; }
+    td { font-variant-numeric: tabular-nums; }
+    details { margin: 1rem 0; }
+    summary { cursor: pointer; font-weight: 600; }
+    pre { overflow-x: auto; padding: 1rem; background: #edf2f7; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>CTranslate2 AWQ performance benchmarks</h1>
+    <nav aria-label="Benchmarks">
+      <a href="#dolly">Dolly 15K workload</a> ·
+      <a href="#gemma">Gemma 3 1B benchmark session</a>
+    </nav>
+
+    <h2 id="dolly">Dolly 15K workload on Tesla T4</h2>
+    <p>The benchmark used 96 human-written requests from a pinned revision of Dolly 15K, with 32 each
+      at 16–128, 129–511, and 512–1,024 input tokens after applying the chat template.
+      Tasks included open questions, brainstorming, summarization, and extraction, with source
+      text provided as needed.
+      <a href="https://huggingface.co/datasets/databricks/databricks-dolly-15k/tree/bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a">Pinned Dolly 15K dataset</a></p>
+
+    <h3>Models</h3>
+    <p>All three AWQ INT4 checkpoints use GEMM packing,
+      group size 128, and zero points.</p>
+    <ul>
+      <li><a href="https://huggingface.co/hugging-quants/Meta-Llama-3.1-8B-Instruct-AWQ-INT4/tree/db1f81ad4b8c7e39777509fac66c652eb0a52f91">Llama 3.1 8B Instruct</a></li>
+      <li><a href="https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-AWQ/tree/b25037543e9394b818fdfca67ab2a00ecc7dd641">Qwen2.5 7B Instruct</a></li>
+      <li><a href="https://huggingface.co/Qwen/Qwen3-8B-AWQ/tree/4da05a8edb55c6046cce958586c33b61da07bb79">Qwen3 8B</a> in non-thinking mode</li>
+    </ul>
+    <p>The stock CTranslate2 build also ran CUDA <code>int8_float16</code>, converted
+      from the pinned dense checkpoints for
+      <a href="https://huggingface.co/NousResearch/Meta-Llama-3.1-8B-Instruct/tree/d10aef7999a2b5ba950ab3974312feeedbfe0b77">Llama 3.1</a>,
+      <a href="https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/tree/a09a35458c702b33eeacc393d103063234e8bc28">Qwen2.5</a>, and
+      <a href="https://huggingface.co/Qwen/Qwen3-8B/tree/b968826d9c46dd6066d109eabc6255188de91218">Qwen3</a>.</p>
+
+    <h3>Method</h3>
+    <p>The AWQ runs used stock CTranslate2 master at <code>968caf27</code>, the same build
+      with the CUDA <code>Sum(0)</code> patch, vLLM AWQ Marlin, and LMDeploy TurboMind.
+      All AWQ engines shared weights. All five configurations used the same prompt and stop
+      token IDs, greedy decoding, and a limit of 128 new tokens.</p>
+    <p>Each model and engine passed a smoke test. After warm-up, with prefix caching disabled,
+      each engine replayed the same request order serially and in bursts of eight. Bursts
+      grouped similar input lengths and were shuffled with seed 619. Timing covered
+      submission through completion, excluding model loading. Each measurement group
+      had a 60-second limit.</p>
+
+    <h3>Results</h3>
+    <div class="table-scroll">
+      <table>
+        <caption>Dolly 15K throughput in output tokens/s</caption>
+        <thead>
+          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>13.0</td><td>20.9</td><td>18.5</td><td>22.8</td><td>37.2</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>13.9</td><td>22.4</td><td>19.8</td><td>32.8</td><td>38.4</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>13.7</td><td>21.5</td><td>18.3</td><td>28.4</td><td>37.1</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>35.8</td><td>57.3</td><td>45.0</td><td>90.2</td><td>132.2</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>41.1</td><td>69.9</td><td>55.3</td><td>135.7</td><td>155.2</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>38.9</td><td>63.1</td><td>49.3</td><td>117.6</td><td>152.2</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary>Latency, throughput, completion counts, and GPU memory</summary>
+    <div class="table-scroll">
+      <table>
+        <caption>Serial</caption>
+        <thead>
+          <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak GPU memory (MiB)</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>477.4 / 2403.3 / 5898.5</td><td>5969.6 / 13403.0</td><td>0.14</td><td>13.0</td><td>128</td><td>6455</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>150.4 / 676.5 / 1616.1</td><td>4822.3 / 7476.8</td><td>0.22</td><td>20.9</td><td>128</td><td>6455</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>99.5 / 220.4 / 469.1</td><td>6329.3 / 7529.6</td><td>0.20</td><td>18.5</td><td>128</td><td>8567</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>57.8 / 216.9 / 560.7</td><td>5149.2 / 6103.3</td><td>0.24</td><td>22.8</td><td>128</td><td>7523</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>TurboMind</td><td>96</td><td>0</td><td>64.0 / 214.5 / 573.0</td><td>3044.1 / 3873.7</td><td>0.39</td><td>37.2</td><td>128</td><td>8501</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>424.2 / 2448.5 / 6264.5</td><td>6605.3 / 13688.3</td><td>0.13</td><td>13.9</td><td>128</td><td>6295</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>143.2 / 687.9 / 1724.2</td><td>4606.2 / 7195.3</td><td>0.21</td><td>22.4</td><td>128</td><td>6295</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>92.7 / 204.2 / 432.5</td><td>6028.3 / 7101.9</td><td>0.18</td><td>19.8</td><td>128</td><td>8023</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>42.9 / 196.6 / 536.8</td><td>3538.3 / 4447.5</td><td>0.31</td><td>32.8</td><td>128</td><td>7761</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>TurboMind</td><td>96</td><td>0</td><td>60.5 / 204.5 / 511.3</td><td>3034.5 / 3784.8</td><td>0.36</td><td>38.4</td><td>128</td><td>8405</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>272.4 / 2283.9 / 5972.2</td><td>7217.5 / 14266.3</td><td>0.12</td><td>13.7</td><td>128</td><td>6839</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>102.1 / 576.7 / 1474.0</td><td>5117.5 / 7611.4</td><td>0.19</td><td>21.5</td><td>128</td><td>6839</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>97.2 / 220.4 / 481.6</td><td>6504.4 / 7820.9</td><td>0.16</td><td>18.3</td><td>128</td><td>8855</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>49.8 / 208.7 / 555.3</td><td>4151.8 / 5208.5</td><td>0.25</td><td>28.4</td><td>128</td><td>7925</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>TurboMind</td><td>96</td><td>0</td><td>53.3 / 202.6 / 568.9</td><td>3198.8 / 3993.5</td><td>0.33</td><td>37.1</td><td>128</td><td>9589</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <caption>Bursts of eight</caption>
+        <thead>
+          <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak GPU memory (MiB)</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>3583.0 / 4664.4 / 8861.3</td><td>14720.5 / 33139.8</td><td>0.38</td><td>35.8</td><td>128</td><td>9687</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>1016.6 / 3130.9 / 6879.2</td><td>6826.5 / 22027.1</td><td>0.60</td><td>57.3</td><td>128</td><td>9687</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>423.0 / 3411.9 / 6758.3</td><td>9255.6 / 26451.9</td><td>0.48</td><td>45.0</td><td>128</td><td>11703</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>275.2 / 1160.8 / 2755.4</td><td>5773.4 / 14158.0</td><td>0.95</td><td>90.2</td><td>128</td><td>7607</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>TurboMind</td><td>96</td><td>0</td><td>302.8 / 1205.0 / 2632.5</td><td>4188.8 / 9337.8</td><td>1.40</td><td>132.2</td><td>128</td><td>8533</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>3151.4 / 4817.4 / 7563.0</td><td>14938.9 / 32358.6</td><td>0.39</td><td>41.1</td><td>128</td><td>8855</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>898.3 / 2947.0 / 5893.1</td><td>7338.1 / 20711.1</td><td>0.66</td><td>69.9</td><td>128</td><td>8855</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>351.3 / 3472.9 / 5564.8</td><td>10375.1 / 24951.0</td><td>0.51</td><td>55.3</td><td>128</td><td>10935</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>223.9 / 1074.4 / 2550.0</td><td>4504.3 / 11097.2</td><td>1.29</td><td>135.7</td><td>128</td><td>7875</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>TurboMind</td><td>96</td><td>0</td><td>248.9 / 944.5 / 2455.7</td><td>4275.6 / 9029.0</td><td>1.45</td><td>155.2</td><td>128</td><td>8437</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>1858.6 / 5178.4 / 8696.2</td><td>15473.9 / 38811.2</td><td>0.34</td><td>38.9</td><td>128</td><td>10711</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>507.1 / 3250.7 / 6846.3</td><td>8698.6 / 26949.3</td><td>0.56</td><td>63.1</td><td>128</td><td>10711</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>324.3 / 3852.5 / 6730.5</td><td>11931.4 / 31514.1</td><td>0.44</td><td>49.3</td><td>128</td><td>13367</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>153.9 / 1154.5 / 2845.8</td><td>5841.7 / 14153.1</td><td>1.05</td><td>117.6</td><td>128</td><td>7997</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>TurboMind</td><td>96</td><td>0</td><td>152.5 / 1000.0 / 2908.6</td><td>4585.7 / 10082.9</td><td>1.36</td><td>152.2</td><td>128</td><td>9621</td></tr>
+        </tbody>
+      </table>
+    </div>
+    </details>
+    <p>Stock and patched CTranslate2 AWQ produced identical greedy token IDs on all
+      576 paired requests. The local per-request measurements and prompt IDs are in
+      <code>.cache/gemma-3-1b-bench/real-workload/</code>.</p>
+
+    <h2 id="gemma">Gemma 3 1B benchmark session</h2>
+    <p>Both tokenizers emitted the same 29 IDs for this chat prompt.</p>
+    <blockquote>Explain how a heat pump heats a home in winter. Give a concrete example and use plain language.</blockquote>
+    <p>Each process had a 60-second cap. The checkpoints were converted before timing.
+      The test used batch size 1, greedy decoding, and 128 newly generated tokens.
+      After one full warm-up, it took the median of five runs. First-token latency came
+      from separate one-token calls. Throughput includes prefill, with model load and
+      tokenization timed separately or excluded.</p>
+
+    <h3>Checkpoints</h3>
+    <ul>
+      <li><a href="https://huggingface.co/gaunernst/gemma-3-1b-it-int4-awq/tree/61b0a548ac5c33204e61a759c1b9ea9b91eb4c1c">Gemma 3 1B Instruct AWQ INT4</a>
+        uses AutoAWQ GEMM packing, group size 32, and zero points. Its first Q projection
+        has 1,152 inputs and 36 scale rows.</li>
+      <li><a href="https://huggingface.co/jordimas/gemma-3-1b-it/tree/dcc83ea841ab6100d6b47a070329e1ba4cf78752">Gemma 3 1B Instruct dense</a>
+        was converted to CTranslate2 <code>int8_float16</code>.</li>
+    </ul>
+
+    <h3>GPU compatibility and timings</h3>
+    <p>The fused CTranslate2 AWQ kernel uses <code>ldmatrix</code> and
+      <code>mma.sync.m16n8k8</code> and requires compute capability 7.5 or newer.
+      The T4 (7.5) ran both precisions. The L4 (8.9) supports both with a compatible build,
+      with timings pending. The V100 (7.0) ran INT8 only.
+      <a href="src/ops/awq/gemm_gpu.cu">AWQ kernel</a> ·
+      <a href="docs/quantization.md#4-bit-awq">AWQ format and architecture support</a></p>
+    <div class="table-scroll">
+      <table>
+        <caption>Gemma 3 1B generation medians</caption>
+        <thead>
+          <tr><th scope="col">GPU</th><th scope="col">Precision</th><th scope="col">First token (ms)</th>
+            <th scope="col">128 tokens (s)</th><th scope="col">Output tokens/s</th><th scope="col">Model load (s)</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Tesla V100</th><td>INT8</td><td>16.47</td><td>0.920</td><td>139.1</td><td>0.986</td></tr>
+          <tr><th scope="row">Tesla T4</th><td>AWQ INT4</td><td>84.49</td><td>1.332</td><td>96.1</td><td>1.367</td></tr>
+          <tr><th scope="row">Tesla T4</th><td>INT8</td><td>18.52</td><td>1.232</td><td>103.9</td><td>1.283</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Local raw timings are under <code>.cache/gemma-3-1b-bench/</code> in
+      <code>v100-int8-generated-only.json</code>, <code>awq.json</code>, and <code>int8.json</code>.</p>
+    <p>The V100 INT8 baseline used CTranslate2 4.9.4 built from master at
+      <code>0c906569</code>, with the converter from the <code>awq</code> checkout.
+      The recorded rerun excludes prompt tokens from the generated token count.
+      In a separate English-to-Spanish probe on the unsupported V100, the legacy release
+      build received “The train leaves at eight. Please bring your ticket.” It returned
+      48 copies of token ID 0 for AWQ with exit status 0.
+      INT8 produced “El tren sale a las ocho. Por favor, trae tu billete.”</p>
+    <p>The pinned AWQ checkpoint passed T4 prefill and cached decode parity at
+      0.03124 and 0.02660 nats/token MAE, respectively. The qualification table records
+      it as GEMM/128. The checkpoint config and scale shape show group size 32.
+      <a href="tools/release-gates/awq-test-results.md#targeted-rerun-for-the-seven-awq-loader-families">T4 qualification results</a></p>
+
+    <details>
+      <summary>Reproduce the Gemma 3 1B benchmark</summary>
+      <p>Use the same CUDA-enabled CTranslate2 build for both precisions. The original
+        <code>awq</code> checkout was at <code>16023cd7aec200187480821117ba289a6d62f086</code>.
+        The T4 converter environment used Transformers 5.23.0 and GPTQModel 7.6.0.
+        Install Accelerate for model loading.
+        <a href="docs/installation.md#build-options">CTranslate2 build options</a></p>
+      <p>Convert the pinned checkpoints from the repository root. Leave <code>--quantization</code> unset when importing the packed AWQ checkpoint.</p>
+      <pre><code>mkdir -p .cache/gemma-3-1b-bench
+
+ct2-transformers-converter \
+  --model gaunernst/gemma-3-1b-it-int4-awq \
+  --revision 61b0a548ac5c33204e61a759c1b9ea9b91eb4c1c \
+  --output_dir .cache/gemma-3-1b-bench/awq \
+  --copy_files tokenizer.json tokenizer_config.json
+
+ct2-transformers-converter \
+  --model jordimas/gemma-3-1b-it \
+  --revision dcc83ea841ab6100d6b47a070329e1ba4cf78752 \
+  --output_dir .cache/gemma-3-1b-bench/int8 \
+  --quantization int8_float16 \
+  --copy_files tokenizer.json tokenizer_config.json</code></pre>
+      <p>Save the runner as <code>.cache/gemma-3-1b-bench/bench.py</code>. It checks tokenizer IDs and the loaded compute type before timing.</p>
+      <pre><code>import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+import ctranslate2
+from transformers import AutoTokenizer
+
+root = Path(__file__).resolve().parent
+precision = sys.argv[1]
+compute_type = {&quot;awq&quot;: &quot;float16&quot;, &quot;int8&quot;: &quot;int8_float16&quot;}[precision]
+prompt = &quot;Explain how a heat pump heats a home in winter. Give a concrete example and use plain language.&quot;
+
+
+def encode(model_dir):
+    tokenizer = AutoTokenizer.from_pretrained(model_dir, local_files_only=True)
+    text = tokenizer.apply_chat_template(
+        [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: prompt}],
+        tokenize=False,
+        add_generation_prompt=True,
+    )
+    ids = tokenizer.encode(text, add_special_tokens=False)
+    return ids, tokenizer.convert_ids_to_tokens(ids)
+
+
+awq_ids, awq_tokens = encode(root / &quot;awq&quot;)
+int8_ids, int8_tokens = encode(root / &quot;int8&quot;)
+assert awq_ids == int8_ids and awq_tokens == int8_tokens and len(awq_ids) == 29
+tokens = {&quot;awq&quot;: awq_tokens, &quot;int8&quot;: int8_tokens}[precision]
+
+started = time.perf_counter()
+model = ctranslate2.Generator(
+    str(root / precision), device=&quot;cuda&quot;, compute_type=compute_type
+)
+load_seconds = time.perf_counter() - started
+assert model.compute_type == compute_type, model.compute_type
+
+
+def generate(count):
+    started = time.perf_counter()
+    result = model.generate_batch(
+        [tokens], beam_size=1, min_length=count, max_length=count,
+        include_prompt_in_result=False,
+    )[0]
+    elapsed = time.perf_counter() - started
+    assert len(result.sequences[0]) == count
+    return elapsed
+
+
+generate(128)
+first_token = []
+generation = []
+for _ in range(5):
+    first_token.append(generate(1))
+    generation.append(generate(128))
+median_seconds = statistics.median(generation)
+print(json.dumps({
+    &quot;ctranslate2&quot;: ctranslate2.__version__,
+    &quot;precision&quot;: precision,
+    &quot;compute_type&quot;: model.compute_type,
+    &quot;input_tokens&quot;: len(tokens),
+    &quot;output_tokens&quot;: 128,
+    &quot;model_load_s&quot;: load_seconds,
+    &quot;median_first_token_ms&quot;: 1000 * statistics.median(first_token),
+    &quot;median_generation_s&quot;: median_seconds,
+    &quot;output_tokens_per_second&quot;: 128 / median_seconds,
+    &quot;generation_runs_s&quot;: generation,
+}, indent=2))</code></pre>
+      <p>Check the GPU architecture, then run each precision in a separate process.</p>
+      <pre><code>set -o pipefail
+nvidia-smi --query-gpu=name,compute_cap,driver_version --format=csv,noheader
+OMP_NUM_THREADS=4 timeout 60s python .cache/gemma-3-1b-bench/bench.py awq \
+  | tee .cache/gemma-3-1b-bench/awq.json
+OMP_NUM_THREADS=4 timeout 60s python .cache/gemma-3-1b-bench/bench.py int8 \
+  | tee .cache/gemma-3-1b-bench/int8.json</code></pre>
+    </details>
+  </main>
+</body>
+</html>

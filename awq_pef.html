@@ -29,6 +29,7 @@
     <h1>CTranslate2 AWQ performance benchmarks</h1>
     <nav aria-label="Benchmarks">
       <a href="#dolly">Dolly 15K workload</a> ·
+      <a href="#cpu">CPU results</a> ·
       <a href="#gemma">Gemma 3 1B benchmark session</a>
     </nav>
 
@@ -143,6 +144,78 @@
     <p>Stock and patched CTranslate2 AWQ produced identical greedy token IDs on all
       576 paired requests. The local per-request measurements and prompt IDs are in
       <code>.cache/gemma-3-1b-bench/real-workload/</code>.</p>
+
+    <section id="cpu" aria-labelledby="cpu-title">
+    <h2 id="cpu-title">Dolly 15K on AMD Ryzen AI MAX+ PRO 395</h2>
+    <p>CPU inference used 16 physical cores, oneDNN 3.15 and CTranslate2’s
+      <a href="tools/awq_cpu/README.md">experimental AWQ path</a>. The AWQ projections used
+      4-bit weights, INT8 activations and AVX-512 VNNI. The baseline used
+      <code>int8_float32</code> from dense weights. Both used INT8 embeddings and output heads.</p>
+    <p><strong>Provisional Qwen3 AWQ results.</strong> The first run preceded the 14 GiB process limit. A repeat with the same limit as the other runs is pending.</p>
+    <p>Each run used the same 96 Dolly rows for both precisions, shuffled in length-matched bursts
+      with seed 2026. The GPU run used a different order. Greedy decoding stopped at a stop token
+      or 128 new tokens. Each length band had 60 seconds per batch size after warm-up.
+      Some requests never started. A synchronous burst returns all eight results together.</p>
+    <p>Throughput counts tokens from completed requests over the full measured time, including
+      time spent on interrupted requests. Completion latency uses successful requests only.
+      With few completions, p95 can equal the slowest observation. The host was shared with
+      another memory-intensive process.</p>
+    <div class="table-scroll">
+      <table>
+        <caption>CPU throughput and peak process memory
+          <small>Calculated <time datetime="2026-12-25T09:06:01Z">25 Dec 2026 09:06:01 UTC</time></small>
+        </caption>
+        <thead>
+          <tr><th scope="col">Model · precision</th><th scope="col">Last result (UTC)</th><th scope="col">Serial tokens/s</th><th scope="col">Burst tokens/s</th><th scope="col">Peak RSS (GiB)</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Qwen2.5 7B · AWQ</th><td><time datetime="2026-12-25T08:59:22Z">25 Dec 2026 08:59:22</time></td><td>2.13</td><td>4.88</td><td>9.28</td></tr>
+          <tr><th scope="row">Qwen2.5 7B · INT8</th><td><time datetime="2026-12-25T09:05:42Z">25 Dec 2026 09:05:42</time></td><td>2.84</td><td>4.83</td><td>12.45</td></tr>
+          <tr><th scope="row">Qwen3 8B · AWQ</th><td><time datetime="2026-12-25T08:47:19Z">25 Dec 2026 08:47:19</time></td><td>2.13</td><td>5.29</td><td>14.30</td></tr>
+          <tr><th scope="row">Qwen3 8B · INT8</th><td><time datetime="2026-12-25T08:52:58Z">25 Dec 2026 08:52:58</time></td><td>1.42</td><td>0.00</td><td>13.45</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary>CPU latency, generated lengths and request counts</summary>
+      <p>First-token medians cover tokens observed within the time budget for prompts of
+        16–128, 129–511 and 512–1,024 tokens, respectively. A dash means no observation.
+        The deadline is checked at token boundaries, so a call can return late.
+        Failures count allocation errors separately from timeouts. Peak RSS includes model loading.</p>
+    <div class="table-scroll">
+      <table>
+        <caption>CPU · Serial
+          <small>Calculated <time datetime="2026-12-25T09:06:01Z">25 Dec 2026 09:06:01 UTC</time></small>
+        </caption>
+        <thead>
+          <tr><th scope="col">Model · precision</th><th scope="col">Completed / submitted</th><th scope="col">Timeouts</th><th scope="col">Failures</th><th scope="col">First token by length (s)</th><th scope="col">Completion median / p95 (s)</th><th scope="col">Requests/s</th><th scope="col">Median new tokens</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Qwen2.5 7B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.57 / 1.46 / 3.44</td><td>36.96 / 41.60</td><td>0.017</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen2.5 7B · INT8</th><td>4 / 7</td><td>3</td><td>0</td><td>0.46 / 2.70 / 4.48</td><td>26.81 / 36.98</td><td>0.022</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen3 8B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.50 / 1.23 / 6.14</td><td>41.29 / 49.48</td><td>0.017</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen3 8B · INT8</th><td>2 / 5</td><td>3</td><td>0</td><td>1.78 / 2.28 / 10.53</td><td>46.70 / 47.30</td><td>0.011</td><td>128.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <caption>CPU · Bursts of eight
+          <small>Calculated <time datetime="2026-12-25T09:06:01Z">25 Dec 2026 09:06:01 UTC</time></small>
+        </caption>
+        <thead>
+          <tr><th scope="col">Model · precision</th><th scope="col">Completed / submitted</th><th scope="col">Timeouts</th><th scope="col">Failures</th><th scope="col">First token by length (s)</th><th scope="col">Completion median / p95 (s)</th><th scope="col">Requests/s</th><th scope="col">Median new tokens</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Qwen2.5 7B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>3.12 / 31.32 / 34.97</td><td>47.57 / 47.57</td><td>0.044</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen2.5 7B · INT8</th><td>8 / 32</td><td>24</td><td>0</td><td>3.14 / 26.70 / 36.27</td><td>55.41 / 55.41</td><td>0.044</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen3 8B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>1.37 / 22.83 / 40.24</td><td>56.10 / 56.10</td><td>0.044</td><td>128.0</td></tr>
+          <tr><th scope="row">Qwen3 8B · INT8</th><td>0 / 24</td><td>16</td><td>8</td><td>1.81 / 24.89 / —</td><td>— / —</td><td>0.000</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    </details>
+    </section>
 
     <h2 id="gemma">Gemma 3 1B benchmark session</h2>
     <p>Both tokenizers emitted the same 29 IDs for this chat prompt.</p>

@@ -15,6 +15,9 @@
 
 #include "cpu/allocator.h"
 #include "cpu/backend.h"
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+#  include "ops/awq/cpu.h"
+#endif
 #include "env.h"
 
 
@@ -733,6 +736,15 @@ namespace ctranslate2 {
 
         StorageView variable = model->load_variable(model_reader, name, std::move(shape),
                                                     dtype, num_bytes, model_file);
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+        if (device == Device::CPU && model->quant_method() == QUANTIZATION_TYPE::AWQ_GEMM) {
+          if (dtype == DataType::INT32 && variable.rank() == 2
+              && (ends_with(name, "/weight") || ends_with(name, "/weight_zero")))
+            ops::repack_awq_cpu(variable);
+          else if (dtype == DataType::FLOAT16)
+            variable = variable.to(DataType::FLOAT32);
+        }
+#endif
         if (tensor_parallel) {
           int outer_dim = 0;
           int inner_dim = 1;
@@ -826,6 +838,13 @@ namespace ctranslate2 {
           model->set_compute_type(compute_type, device, device_index);
           break;
         case QUANTIZATION_TYPE::AWQ_GEMM:
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+          if (device == Device::CPU) {
+            model->set_compute_type(ComputeType::FLOAT32, device, device_index, false);
+            break;
+          }
+          [[fallthrough]];
+#endif
         case QUANTIZATION_TYPE::AWQ_GEMV:
           model->set_compute_type(ComputeType::FLOAT16, device, device_index, false);
           break;

@@ -40,6 +40,9 @@ add_executable(ctranslate2_test
   translator_test.cc
   test_utils.cc
   test.cc)
+if(CT2_EXPERIMENTAL_AWQ_CPU)
+  target_sources(ctranslate2_test PRIVATE awq_cpu_test.cc)
+endif()
 target_include_directories(ctranslate2_test PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../src
   )

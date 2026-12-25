@@ -15,6 +15,9 @@
 
 #include "cpu/allocator.h"
 #include "cpu/backend.h"
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+#  include "ops/awq/cpu.h"
+#endif
 #include "env.h"
 
 
@@ -677,6 +680,17 @@ namespace ctranslate2 {
       if (model->config.contains("quantization_type"))
         model->set_quant_method(model->config["quantization_type"]);
 
+#if defined(CT2_WITH_CUDA) && !defined(CT2_USE_HIP)
+      if (device == Device::CUDA && (model->quant_method() == QUANTIZATION_TYPE::AWQ_GEMM
+                                     || model->quant_method() == QUANTIZATION_TYPE::AWQ_GEMV)) {
+        const auto& properties = cuda::get_device_properties(device_index);
+        if (properties.major < 7 || (properties.major == 7 && properties.minor < 5))
+          throw std::runtime_error(spdlog::fmt_lib::format(
+            "AWQ requires CUDA compute capability 7.5 or higher; device {} ({}) has {}.{}.",
+            device_index, properties.name, properties.major, properties.minor));
+      }
+#endif
+
       for (uint32_t i = 0; i < num_variables; ++i) {
         auto name = consume<std::string>(model_file);
         const size_t rank = consume<uint8_t>(model_file);
@@ -722,6 +736,15 @@ namespace ctranslate2 {
 
         StorageView variable = model->load_variable(model_reader, name, std::move(shape),
                                                     dtype, num_bytes, model_file);
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+        if (device == Device::CPU && model->quant_method() == QUANTIZATION_TYPE::AWQ_GEMM) {
+          if (dtype == DataType::INT32 && variable.rank() == 2
+              && (ends_with(name, "/weight") || ends_with(name, "/weight_zero")))
+            ops::repack_awq_cpu(variable);
+          else if (dtype == DataType::FLOAT16)
+            variable = variable.to(DataType::FLOAT32);
+        }
+#endif
         if (tensor_parallel) {
           int outer_dim = 0;
           int inner_dim = 1;
@@ -815,6 +838,13 @@ namespace ctranslate2 {
           model->set_compute_type(compute_type, device, device_index);
           break;
         case QUANTIZATION_TYPE::AWQ_GEMM:
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+          if (device == Device::CPU) {
+            model->set_compute_type(ComputeType::FLOAT32, device, device_index, false);
+            break;
+          }
+          [[fallthrough]];
+#endif
         case QUANTIZATION_TYPE::AWQ_GEMV:
           model->set_compute_type(ComputeType::FLOAT16, device, device_index, false);
           break;

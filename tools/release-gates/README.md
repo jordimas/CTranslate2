@@ -40,3 +40,51 @@ pip spec. Omit both to compare PyPI against itself. Options:
 - `--bleu-limit N`: translation sentences (default: 500).
 
 Direct translation task invocations through `tasks.py` require `--model-dir`.
+
+## GPTQModel AWQ conversion quality
+
+See the [AWQ test plan](awq-test-plan.md) for the checkpoint matrix, acceptance
+criteria, and rollout.
+
+Run the AWQ check manually on an NVIDIA GPU with compute capability 7.5 or
+newer, using a CUDA-enabled CTranslate2 build of the branch under test. Install
+GPTQModel and Transformers as described in the
+[quantization guide](../../docs/quantization.md#4-bit-awq).
+
+Run one check per checkpoint, packing layout, and group size. Supply separate
+calibration and held-out evaluation files with one text sample per line.
+
+```sh
+python tools/release-gates/check_awq.py \
+  --model Qwen/Qwen2.5-0.5B-Instruct \
+  --calibration calibration.txt --evaluation heldout.txt \
+  --format gemm --group-size 128 \
+  --max-quantization-nll-increase 0.10 --max-ct2-token-nll-mae 0.05
+```
+
+To repeat conversion and scoring with an existing GPTQModel export of the same
+source checkpoint, add `--awq-checkpoint /path/to/awq-export`.
+
+The command scores the dense source, quantizes and saves it with GPTQModel,
+converts the saved checkpoint with CT2, and reloads the same AWQ checkpoint in
+GPTQModel as the reference. It reports:
+
+* Mean next-token negative log-likelihood (NLL) for the dense, packed AWQ, and CT2
+  models on the same held-out tokens.
+* The increase in NLL from quantization and the mean absolute per-token NLL
+  difference introduced by CT2 during prefill and cached decoding. The decode
+  comparison scores the tokens CT2 actually generated under the same prefixes.
+
+The command prints a JSON report and exits with a nonzero status on conversion,
+runtime, or quality failures. The example limits are starting points. Set
+thresholds for the checkpoint and evaluation corpus before using the result as
+a release gate. Use `--revision` with a Hub commit and retain the report and
+evaluation inputs for repeatable comparisons. Increase `--max-tokens` and use
+long evaluation samples to cover a model's sliding-window boundary.
+
+Start with a dense checkpoint for each CT2 AWQ loader you intend to qualify:
+Llama, Mistral, Phi-3, Qwen2/2.5 text, dense Qwen3, and Gemma 3 text. Repeat for
+GEMV where you intend to support it. Gemma 4 needs importer work before it can
+pass this check. GPTQModel's architecture registry is broader than CT2's
+converter and runtime support. A passing report qualifies the tested checkpoint,
+layout, group size, and workload.

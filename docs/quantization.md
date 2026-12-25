@@ -191,23 +191,89 @@ BF16.
 
 * NVIDIA GPU with Compute Capability >= 7.5
 
-CTranslate2 internally handles the compute type for AWQ quantization. AWQ is
-not currently supported by the MPS backend.
-In this mode, all model weights are stored in half precision and all layers are run in half precision. Other parameters like scale and zero are stored in ``int32``.
+CTranslate2 selects FP16 compute for AWQ models. Quantized weights and zero
+points are packed into `int32` tensors, and the CUDA kernels use FP16 scales.
 
-**Steps to use AWQ Quantization:**
+#### Supported input format
 
-* Download a AWQ quantized model from Hugging Face for example (TheBloke/Llama-2-7B-AWQ){https://huggingface.co/TheBloke/Llama-2-7B-AWQ} or quantize your own model with using this (AutoAWQ example){https://casper-hansen.github.io/AutoAWQ/examples/}.
+The converter reads 4-bit Transformers checkpoints in the AutoAWQ GEMM or GEMV
+layout. Check `config.json` for `"quant_method": "awq"`, `"bits": 4`, and
+`"version": "gemm"` or `"version": "gemv"` in `quantization_config`. This
+includes existing AutoAWQ checkpoints and compatible exports from GPTQModel.
+AWQ checkpoints saved as `compressed-tensors`, such as LLM Compressor exports,
+require a different importer.
 
-* Convert AWQ Quantized model to Ctranslate2 model:
+The converter has AWQ paths for Llama, Mistral, Phi-3, Qwen2, dense Qwen3, and
+Gemma 3. The example below uses the Qwen2.5 text decoder. On a Tesla T4,
+Qwen2.5-0.5B-Instruct and Qwen3-0.6B GEMM/128 passed CUDA prefill and cached
+decode parity. Both AWQ exports exceeded the dense-model quality budget on
+their held-out samples. The TinyLlama 1.1B GEMM/128 smoke case met both
+budgets. Check conversion parity and quantization quality for your
+checkpoint and workload.
+
+Gemma 4 AWQ conversion still requires changes to read top-level AWQ metadata
+and apply rotary permutations to packed Q/K projections. Qwen3.5 and Qwen3.8
+AWQ checkpoints are currently unsupported.
+
+#### Quantizing your own model
+
+If you already have a compatible checkpoint, skip to [Converting and
+running](#converting-and-running). For new checkpoints, use
+[GPTQModel](https://github.com/ModelCloud/GPTQModel/wiki/AWQ) with a compatible
+CUDA-enabled PyTorch build.
+
 ```bash
- ct2-transformers-converter --model TheBloke/Llama-2-7B-AWQ --copy_files tokenizer.model --output_dir ct2_model
+python -m venv awq-env
+source awq-env/bin/activate
+python -m pip install gptqmodel transformers
 ```
 
-* Run inference as usual with Ctranslate2:
-```bash
-model = ctranslate2.Generator('ct2_model', device='cuda')
-outputs = model.generate_batch([tokens])
+Save representative input text in `calibration.txt`, with one sample per line.
+The example uses the Qwen2.5 0.5B text model. You can also supply a local
+Transformers model directory as `source`.
+
+```python
+from pathlib import Path
+
+import gptqmodel
+import torch
+from gptqmodel import GPTQModel
+from gptqmodel.quantization import AWQConfig, FORMAT
+from gptqmodel.utils.backend import BACKEND
+from transformers import AutoTokenizer
+
+source = "Qwen/Qwen2.5-0.5B-Instruct"
+output = "my-model-awq"
+lines = Path("calibration.txt").read_text(encoding="utf-8").splitlines()
+calibration = [line.strip() for line in lines if line.strip()]
+
+config = AWQConfig(bits=4, group_size=128, sym=False, format=FORMAT.GEMM)
+model = GPTQModel.load(source, quantize_config=config, dtype=torch.float16)
+calibration_config = getattr(gptqmodel, "CalibrationConfig", None)
+if calibration_config is None:
+    model.quantize(calibration, batch_size=1, backend=BACKEND.AWQ_TORCH)
+else:
+    model.quantize(
+        calibration_config(dataset=calibration, batch_size=1),
+        backend=BACKEND.AWQ_TORCH,
+    )
+model.save(output)
+AutoTokenizer.from_pretrained(source).save_pretrained(output)
 ```
 
-Currently, CTranslate2 only supports the GEMM and GEMV kernels for AWQ quantization.
+#### Converting and running
+
+Convert the AWQ checkpoint without `--quantization`, since the weights are
+already quantized:
+
+```bash
+ct2-transformers-converter --model my-model-awq --output_dir ct2_model \
+    --copy_files tokenizer.json tokenizer_config.json
+```
+
+Run inference as usual:
+
+```python
+generator = ctranslate2.Generator("ct2_model", device="cuda")
+outputs = generator.generate_batch([tokens])
+```

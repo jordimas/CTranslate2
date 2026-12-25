@@ -5,6 +5,9 @@
 
 #include "ctranslate2/ops/activation.h"
 #include "cpu/backend.h"
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+#  include "ops/awq/cpu.h"
+#endif
 #include "dispatch.h"
 
 namespace ctranslate2 {
@@ -438,6 +441,13 @@ namespace ctranslate2 {
 #else
         switch (_quant_method) {
           case models::QUANTIZATION_TYPE::AWQ_GEMM:
+#ifdef CT2_EXPERIMENTAL_AWQ_CPU
+            if (input.device() == Device::CPU) {
+              ops::gemm_awq_cpu(input, *weight, *qscale, *_qzero, output);
+              ops::apply_bias_and_activation(output, bias, _activation_type, residual);
+              break;
+            }
+#endif
             if (input.dim(0) * input.dim(1) >= 1024) {
               StorageView weight_dequant(input.dtype(), input.device());
               ops::DequantizeAwq dequantize_awq_op;

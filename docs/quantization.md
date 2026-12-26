@@ -194,43 +194,26 @@ BF16.
 CTranslate2 selects FP16 compute for AWQ models. Quantized weights and zero
 points are packed into `int32` tensors, and the CUDA kernels use FP16 scales.
 
-#### Supported input format
+#### Checkpoint compatibility
 
-The converter reads 4-bit Transformers checkpoints in the AutoAWQ GEMM or GEMV
-layout. Check `config.json` for `"quant_method": "awq"`, `"bits": 4`, and
-`"version": "gemm"` or `"version": "gemv"` in `quantization_config`. This
-includes existing AutoAWQ checkpoints and compatible exports from GPTQModel.
-AWQ checkpoints saved as `compressed-tensors`, such as LLM Compressor exports,
-require a different importer.
-
-The converter has AWQ paths for Llama, Mistral, Phi-3, Qwen2, dense Qwen3, and
-Gemma 3. The example below uses the Qwen2.5 text decoder. On a Tesla T4,
-Qwen2.5-0.5B-Instruct and Qwen3-0.6B GEMM/128 passed CUDA prefill and cached
-decode parity. Both AWQ exports exceeded the dense-model quality budget on
-their held-out samples. The TinyLlama 1.1B GEMM/128 smoke case met both
-budgets. Check conversion parity and quantization quality for your
-checkpoint and workload.
-
-Gemma 4 AWQ conversion still requires changes to read top-level AWQ metadata
-and apply rotary permutations to packed Q/K projections. Qwen3.5 and Qwen3.8
-AWQ checkpoints are currently unsupported.
+Use 4-bit AWQ GEMM checkpoints from [GPTQModel](https://github.com/ModelCloud/GPTQModel/wiki/AWQ).
+In `config.json`, look for `"quant_method": "awq"`, `"bits": 4`, and
+`"format": "gemm"` (or the legacy `"version": "gemm"`) under
+`quantization_config`. The converter also reads legacy GEMM and GEMV AWQ
+checkpoints. Packed GPTQ and `compressed-tensors` require a different importer.
 
 #### Quantizing your own model
 
-If you already have a compatible checkpoint, skip to [Converting and
-running](#converting-and-running). For new checkpoints, use
-[GPTQModel](https://github.com/ModelCloud/GPTQModel/wiki/AWQ) with a compatible
-CUDA-enabled PyTorch build.
+Install GPTQModel in an environment with compatible CUDA-enabled PyTorch
+and CTranslate2. If you already have an AWQ checkpoint, skip to
+[Converting and running](#converting-and-running).
 
 ```bash
-python -m venv awq-env
-source awq-env/bin/activate
 python -m pip install gptqmodel transformers
 ```
 
-Save representative input text in `calibration.txt`, with one sample per line.
-The example uses the Qwen2.5 0.5B text model. You can also supply a local
-Transformers model directory as `source`.
+Put one representative calibration sample per line in `calibration.txt`.
+Set `source` to a Transformers model ID or local checkpoint directory.
 
 ```python
 from pathlib import Path
@@ -271,9 +254,14 @@ ct2-transformers-converter --model my-model-awq --output_dir ct2_model \
     --copy_files tokenizer.json tokenizer_config.json
 ```
 
-Run inference as usual:
+Run inference on CUDA with the copied tokenizer:
 
 ```python
+import ctranslate2
+from transformers import AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("ct2_model")
+tokens = tokenizer.tokenize("The capital of France is")
 generator = ctranslate2.Generator("ct2_model", device="cuda")
 outputs = generator.generate_batch([tokens])
 ```

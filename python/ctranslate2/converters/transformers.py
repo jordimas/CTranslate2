@@ -56,6 +56,15 @@ _SUPPORTED_QUANTIZATION = {
     "gemv": common_spec.Quantization.AWQ_GEMV,
 }
 
+
+def _get_awq_quantization_type(quantization_config):
+    # Transformers 5.x renamed AwqConfig.version to format.
+    variant = getattr(quantization_config, "format", None)
+    if variant is None:
+        variant = quantization_config.version
+    return _SUPPORTED_QUANTIZATION.get(variant)
+
+
 _MODEL_LOADERS = {}
 
 

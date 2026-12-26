@@ -168,6 +168,16 @@
       <code>.cache/gemma-3-1b-bench/real-workload/t4-gptqmodel-dolly96/</code>. The llama.cpp logs are in
       <code>.cache/gemma-3-1b-bench/real-workload/t4-llamacpp-dolly96/</code>.</p>
 
+    <h3>Batch scaling on the T4</h3>
+    <p>On Qwen2.5 7B, bursts of eight increased throughput by 3.0× for stock CT2
+      AWQ, 3.1× for patched CT2 AWQ, and 2.8× for CT2 INT8. Patched AWQ reached
+      69.9 output tokens/s, ahead of CT2 INT8 at 55.3. The scaling limit affects
+      both precisions in this single-GPU workload. GPTQModel reached 105.0 output
+      tokens/s with a fixed batch of eight, so fixed batching alone cannot
+      explain the gap.</p>
+    <p>To isolate the cost, measure CT2 at batch sizes 1, 2, 4, and 8 with fixed
+      prompt and output lengths, recording prefill and decode separately.</p>
+
     <h3>CUDA kernel follow-ups from llama.cpp</h3>
     <ul>
       <li>Prototype W4A8 on the T4. Quantize activations to INT8 on the GPU and

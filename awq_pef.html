@@ -84,15 +84,15 @@
           <small>Results first committed <time datetime="2026-12-25T08:45:46Z">25 December 2026 at 08:45:46 UTC</time>. Exact calculation time unavailable.</small>
         </caption>
         <thead>
-          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th><th scope="col">GPTQModel AWQ</th><th scope="col">llama.cpp Q4_K_M</th></tr>
+          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched (vs CT2 INT8)</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th><th scope="col">GPTQModel AWQ</th><th scope="col">llama.cpp Q4_K_M</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>13.0</td><td>20.9</td><td>18.5</td><td>22.8</td><td>37.2</td><td>16.7</td><td>—</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>13.9</td><td>22.4</td><td>19.8</td><td>32.8</td><td>38.4</td><td>18.6</td><td>31.4</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>13.7</td><td>21.5</td><td>18.3</td><td>28.4</td><td>37.1</td><td>12.9</td><td>—</td></tr>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>35.8</td><td>57.3</td><td>45.0</td><td>90.2</td><td>132.2</td><td>85.5</td><td>—</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>41.1</td><td>69.9</td><td>55.3</td><td>135.7</td><td>155.2</td><td>105.0</td><td>67.8</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>38.9</td><td>63.1</td><td>49.3</td><td>117.6</td><td>152.2</td><td>82.6</td><td>—</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>13.0</td><td>20.9 (+13%)</td><td>18.5</td><td>22.8</td><td>37.2</td><td>16.7</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>13.9</td><td>22.4 (+13%)</td><td>19.8</td><td>32.8</td><td>38.4</td><td>18.6</td><td>31.4</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>13.7</td><td>21.5 (+17%)</td><td>18.3</td><td>28.4</td><td>37.1</td><td>12.9</td><td>—</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>35.8</td><td>57.3 (+27%)</td><td>45.0</td><td>90.2</td><td>132.2</td><td>85.5</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>41.1</td><td>69.9 (+26%)</td><td>55.3</td><td>135.7</td><td>155.2</td><td>105.0</td><td>67.8</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>38.9</td><td>63.1 (+28%)</td><td>49.3</td><td>117.6</td><td>152.2</td><td>82.6</td><td>—</td></tr>
         </tbody>
       </table>
     </div>
@@ -192,81 +192,80 @@
         <a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cuda/mmq.cuh">llama.cpp Stream-K</a></li>
     </ul>
 
+
     <section id="cpu" aria-labelledby="cpu-title">
-    <h2 id="cpu-title">Dolly 15K on AMD Ryzen AI MAX+ PRO 395</h2>
-    <p>CPU inference used 16 physical cores, oneDNN 3.15 and CTranslate2’s
-      <a href="tools/awq_cpu/README.md">experimental AWQ path</a>. The AWQ projections used
-      4-bit weights, INT8 activations and AVX-512 VNNI. The baseline used
-      <code>int8_float32</code> from dense weights. Both used INT8 embeddings and output heads.</p>
-    <p>AWQ finished the short burst in 48.66 seconds on Llama and 47.57 seconds on Qwen2.5,
-      compared with 58.22 and 55.41 seconds for INT8. Each configuration completed at most
-      one burst. Qwen3 INT8 reached the deadline on two bursts and hit the 14 GiB address-space
-      limit on the long burst. Its zero throughput reflects no completed requests.</p>
-    <p>Each run used the same 96 Dolly rows for both precisions, shuffled in length-matched bursts
-      with seed 2026. The GPU run used a different order. Greedy decoding stopped at a stop token
-      or 128 new tokens. Each length band had 60 seconds per batch size after warm-up.
-      Some requests never started. A synchronous burst returns all eight results together.</p>
-    <p>Throughput counts tokens from completed requests over the full measured time, including
-      time spent on interrupted requests. Completion latency uses successful requests only.
-      With few completions, p95 can equal the slowest observation. The host was shared with
-      another memory-intensive process.</p>
+    <h2 id="cpu-title">Dolly 15K workload on AMD Ryzen AI MAX+ PRO 395</h2>
+    <p>Run on 26 December 2026 with 16 physical cores, the experimental oneDNN AWQ path and
+      <code>int8_float32</code> as the INT8 baseline. Each prompt-length band had 60 seconds per
+      batch size, so most of the 96 requests were never completed and small differences are noise.
+      Another process using about 100 GB of memory was running on the host.
+      The address-space cap was 14 GiB.</p>
+    <h3>Results</h3>
     <div class="table-scroll">
       <table>
-        <caption>CPU throughput and peak process memory
-          <small>Calculated <time datetime="2026-12-25T09:25:46Z">25 Dec 2026 09:25:46 UTC</time></small>
-        </caption>
+        <caption>Dolly 15K throughput in output tokens/s</caption>
         <thead>
-          <tr><th scope="col">Model · precision</th><th scope="col">Last result (UTC)</th><th scope="col">Serial tokens/s</th><th scope="col">Burst tokens/s</th><th scope="col">Peak RSS (GiB)</th></tr>
+          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched (vs CT2 INT8)</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th><th scope="col">GPTQModel AWQ</th><th scope="col">llama.cpp Q4_K_M</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Llama 3.1 8B · AWQ</th><td><time datetime="2026-12-25T09:12:11Z">25 Dec 2026 09:12:11</time></td><td>2.13</td><td>4.40</td><td>10.11</td></tr>
-          <tr><th scope="row">Llama 3.1 8B · INT8</th><td><time datetime="2026-12-25T09:18:57Z">25 Dec 2026 09:18:57</time></td><td>2.13</td><td>4.39</td><td>13.37</td></tr>
-          <tr><th scope="row">Qwen2.5 7B · AWQ</th><td><time datetime="2026-12-25T08:59:22Z">25 Dec 2026 08:59:22</time></td><td>2.13</td><td>4.88</td><td>9.28</td></tr>
-          <tr><th scope="row">Qwen2.5 7B · INT8</th><td><time datetime="2026-12-25T09:05:42Z">25 Dec 2026 09:05:42</time></td><td>2.84</td><td>4.83</td><td>12.45</td></tr>
-          <tr><th scope="row">Qwen3 8B · AWQ</th><td><time datetime="2026-12-25T09:25:43Z">25 Dec 2026 09:25:43</time></td><td>2.13</td><td>5.29</td><td>11.08</td></tr>
-          <tr><th scope="row">Qwen3 8B · INT8</th><td><time datetime="2026-12-25T08:52:58Z">25 Dec 2026 08:52:58</time></td><td>1.42</td><td>0.00</td><td>13.45</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>—</td><td>2.84 (+0%)</td><td>2.84</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>—</td><td>2.13 (+50%)</td><td>1.42</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>—</td><td>4.88 (+1%)</td><td>4.83</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>—</td><td>5.29</td><td>6.49 *</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>CT2 AWQ patched is the experimental oneDNN CPU path. Dashes mark engines not run on CPU.</p>
+    <p>* Had failed requests, which shortens the measured time and raises the figure; not compared with AWQ.</p>
+    <p>The throughput above moves in whole requests: Qwen3 serial is 3 completed AWQ requests against 2 for INT8.
+      The table below compares decoding speed on the requests that both precisions completed.</p>
+    <div class="table-scroll">
+      <table>
+        <caption>Decode speed in tokens/s, excluding prefill</caption>
+        <thead>
+          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">Common requests</th><th scope="col">CT2 AWQ</th><th scope="col">CT2 INT8</th><th scope="col">AWQ vs INT8</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>4</td><td>4.125</td><td>4.784</td><td>-14%</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>8</td><td>17.877</td><td>19.988</td><td>-11%</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>2</td><td>2.998</td><td>3.184</td><td>-6%</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>8</td><td>16.766</td><td>16.573</td><td>+1%</td></tr>
         </tbody>
       </table>
     </div>
     <details>
-      <summary>CPU latency, generated lengths and request counts</summary>
-      <p>First-token medians cover tokens observed within the time budget for prompts of
-        16–128, 129–511 and 512–1,024 tokens, respectively. A dash means no observation.
-        The deadline is checked at token boundaries, so a call can return late.
-        Failures count allocation errors separately from timeouts. Peak RSS includes model loading.</p>
+      <summary>Latency, throughput, completion counts, and peak memory</summary>
     <div class="table-scroll">
       <table>
-        <caption>CPU · Serial
-          <small>Calculated <time datetime="2026-12-25T09:25:46Z">25 Dec 2026 09:25:46 UTC</time></small>
-        </caption>
+        <caption>Serial</caption>
         <thead>
-          <tr><th scope="col">Model · precision</th><th scope="col">Completed / submitted</th><th scope="col">Timeouts</th><th scope="col">Failures</th><th scope="col">First token by length (s)</th><th scope="col">Completion median / p95 (s)</th><th scope="col">Requests/s</th><th scope="col">Median new tokens</th></tr>
+          <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak memory (MiB)</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Llama 3.1 8B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.69 / 2.58 / 3.47</td><td>39.64 / 53.87</td><td>0.017</td><td>128.0</td></tr>
-          <tr><th scope="row">Llama 3.1 8B · INT8</th><td>3 / 6</td><td>3</td><td>0</td><td>0.62 / 1.56 / 3.93</td><td>40.22 / 54.93</td><td>0.017</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen2.5 7B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.57 / 1.46 / 3.44</td><td>36.96 / 41.60</td><td>0.017</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen2.5 7B · INT8</th><td>4 / 7</td><td>3</td><td>0</td><td>0.46 / 2.70 / 4.48</td><td>26.81 / 36.98</td><td>0.022</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen3 8B · AWQ</th><td>3 / 6</td><td>3</td><td>0</td><td>0.63 / 1.68 / 3.84</td><td>50.78 / 53.44</td><td>0.017</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen3 8B · INT8</th><td>2 / 5</td><td>3</td><td>0</td><td>1.78 / 2.28 / 10.53</td><td>46.70 / 47.30</td><td>0.011</td><td>128.0</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 INT8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ</td><td>4</td><td>92</td><td>525.2 / 2027.8 / 3210.4</td><td>32280.5 / 38299.3</td><td>0.022</td><td>2.84</td><td>128</td><td>5148</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 INT8</td><td>4</td><td>92</td><td>460.2 / 2653.2 / 7936.0</td><td>27351.1 / 46128.6</td><td>0.022</td><td>2.84</td><td>128</td><td>8087</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ</td><td>3</td><td>93</td><td>856.5 / 3004.6 / 3789.0</td><td>44874.9 / 51276.6</td><td>0.017</td><td>2.13</td><td>128</td><td>5774</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>2</td><td>94</td><td>1051.2 / 2858.0 / 3710.9</td><td>41015.6 / 43313.1</td><td>0.011</td><td>1.42</td><td>128</td><td>8850</td></tr>
         </tbody>
       </table>
     </div>
     <div class="table-scroll">
       <table>
-        <caption>CPU · Bursts of eight
-          <small>Calculated <time datetime="2026-12-25T09:25:46Z">25 Dec 2026 09:25:46 UTC</time></small>
-        </caption>
+        <caption>Bursts of eight</caption>
         <thead>
-          <tr><th scope="col">Model · precision</th><th scope="col">Completed / submitted</th><th scope="col">Timeouts</th><th scope="col">Failures</th><th scope="col">First token by length (s)</th><th scope="col">Completion median / p95 (s)</th><th scope="col">Requests/s</th><th scope="col">Median new tokens</th></tr>
+          <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak memory (MiB)</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Llama 3.1 8B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>2.44 / 33.79 / 56.68</td><td>48.66 / 48.66</td><td>0.044</td><td>128.0</td></tr>
-          <tr><th scope="row">Llama 3.1 8B · INT8</th><td>8 / 32</td><td>24</td><td>0</td><td>2.34 / 24.89 / 41.82</td><td>58.22 / 58.22</td><td>0.044</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen2.5 7B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>3.12 / 31.32 / 34.97</td><td>47.57 / 47.57</td><td>0.044</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen2.5 7B · INT8</th><td>8 / 32</td><td>24</td><td>0</td><td>3.14 / 26.70 / 36.27</td><td>55.41 / 55.41</td><td>0.044</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen3 8B · AWQ</th><td>8 / 32</td><td>24</td><td>0</td><td>3.16 / 30.79 / 48.33</td><td>58.28 / 58.28</td><td>0.044</td><td>128.0</td></tr>
-          <tr><th scope="row">Qwen3 8B · INT8</th><td>0 / 24</td><td>16</td><td>8</td><td>1.81 / 24.89 / —</td><td>— / —</td><td>0.000</td><td>—</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 INT8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ</td><td>8</td><td>88</td><td>3200.4 / 24721.5 / 35405.4</td><td>51130.9 / 51130.9</td><td>0.044</td><td>4.88</td><td>128</td><td>9503</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 INT8</td><td>8</td><td>88</td><td>2110.4 / 25072.4 / 31661.2</td><td>45160.0 / 45160.0</td><td>0.044</td><td>4.83</td><td>128</td><td>12753</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ</td><td>8</td><td>88</td><td>2624.0 / 29555.6 / 44259.3</td><td>59371.4 / 59371.4</td><td>0.044</td><td>5.29</td><td>128</td><td>11345</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>8</td><td>88</td><td>1832.5 / 34415.0 / —</td><td>58960.7 / 58960.7</td><td>0.055</td><td>6.49</td><td>128</td><td>13853</td></tr>
         </tbody>
       </table>
     </div>

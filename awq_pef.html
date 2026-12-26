@@ -71,6 +71,12 @@
       Loading was outside the timed interval.
       <a href="tools/benchmark/gptqmodel_awq.py">GPTQModel benchmark adapter</a></p>
 
+    <p>For Qwen2.5 7B, llama.cpp used Q4_K_M GGUF (4.91 bits per weight)
+      quantized from the pinned dense checkpoint used by CT2 INT8. It used the same requests and generation limits,
+      with all layers on the T4. Timings include streaming over loopback HTTP.
+      <a href="https://github.com/ggml-org/llama.cpp/commit/2ed8d0971bdc7b488dd58d21fd6ce1a0dc2b5737">llama.cpp 2ed8d097</a> ·
+      <a href="tools/benchmark/llama_cpp_int4.py">Benchmark adapter</a></p>
+
     <h3>Results</h3>
     <div class="table-scroll">
       <table>
@@ -78,15 +84,15 @@
           <small>Results first committed <time datetime="2026-12-25T08:45:46Z">25 December 2026 at 08:45:46 UTC</time>. Exact calculation time unavailable.</small>
         </caption>
         <thead>
-          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th><th scope="col">GPTQModel AWQ</th></tr>
+          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th><th scope="col">GPTQModel AWQ</th><th scope="col">llama.cpp Q4_K_M</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>13.0</td><td>20.9</td><td>18.5</td><td>22.8</td><td>37.2</td><td>16.7</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>13.9</td><td>22.4</td><td>19.8</td><td>32.8</td><td>38.4</td><td>18.6</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>13.7</td><td>21.5</td><td>18.3</td><td>28.4</td><td>37.1</td><td>12.9</td></tr>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>35.8</td><td>57.3</td><td>45.0</td><td>90.2</td><td>132.2</td><td>85.5</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>41.1</td><td>69.9</td><td>55.3</td><td>135.7</td><td>155.2</td><td>105.0</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>38.9</td><td>63.1</td><td>49.3</td><td>117.6</td><td>152.2</td><td>82.6</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>13.0</td><td>20.9</td><td>18.5</td><td>22.8</td><td>37.2</td><td>16.7</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>13.9</td><td>22.4</td><td>19.8</td><td>32.8</td><td>38.4</td><td>18.6</td><td>31.4</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>13.7</td><td>21.5</td><td>18.3</td><td>28.4</td><td>37.1</td><td>12.9</td><td>—</td></tr>
+          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>35.8</td><td>57.3</td><td>45.0</td><td>90.2</td><td>132.2</td><td>85.5</td><td>—</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>41.1</td><td>69.9</td><td>55.3</td><td>135.7</td><td>155.2</td><td>105.0</td><td>67.8</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>38.9</td><td>63.1</td><td>49.3</td><td>117.6</td><td>152.2</td><td>82.6</td><td>—</td></tr>
         </tbody>
       </table>
     </div>
@@ -113,6 +119,7 @@
           <tr><th scope="row">Qwen2.5 7B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>42.9 / 196.6 / 536.8</td><td>3538.3 / 4447.5</td><td>0.31</td><td>32.8</td><td>128</td><td>7761</td></tr>
           <tr><th scope="row">Qwen2.5 7B</th><td>TurboMind</td><td>96</td><td>0</td><td>60.5 / 204.5 / 511.3</td><td>3034.5 / 3784.8</td><td>0.36</td><td>38.4</td><td>128</td><td>8405</td></tr>
           <tr><th scope="row">Qwen2.5 7B</th><td>GPTQModel AWQ</td><td>96</td><td>0</td><td>134.7 / 263.8 / 587.8</td><td>6526.2 / 7278.6</td><td>0.18</td><td>18.6</td><td>128</td><td>7113</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>llama.cpp Q4_K_M</td><td>96</td><td>0</td><td>67.0 / 219.8 / 509.7</td><td>3810.6 / 4480.2</td><td>0.29</td><td>31.4</td><td>128</td><td>5007</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>272.4 / 2283.9 / 5972.2</td><td>7217.5 / 14266.3</td><td>0.12</td><td>13.7</td><td>128</td><td>6839</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>102.1 / 576.7 / 1474.0</td><td>5117.5 / 7611.4</td><td>0.19</td><td>21.5</td><td>128</td><td>6839</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>97.2 / 220.4 / 481.6</td><td>6504.4 / 7820.9</td><td>0.16</td><td>18.3</td><td>128</td><td>8855</td></tr>
@@ -143,6 +150,7 @@
           <tr><th scope="row">Qwen2.5 7B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>223.9 / 1074.4 / 2550.0</td><td>4504.3 / 11097.2</td><td>1.29</td><td>135.7</td><td>128</td><td>7875</td></tr>
           <tr><th scope="row">Qwen2.5 7B</th><td>TurboMind</td><td>96</td><td>0</td><td>248.9 / 944.5 / 2455.7</td><td>4275.6 / 9029.0</td><td>1.45</td><td>155.2</td><td>128</td><td>8437</td></tr>
           <tr><th scope="row">Qwen2.5 7B</th><td>GPTQModel AWQ</td><td>96</td><td>0</td><td>313.7 / 1659.9 / 4061.2</td><td>6257.0 / 12176.3</td><td>0.99</td><td>105.0</td><td>128</td><td>8213</td></tr>
+          <tr><th scope="row">Qwen2.5 7B</th><td>llama.cpp Q4_K_M</td><td>96</td><td>0</td><td>461.7 / 1675.8 / 3174.0</td><td>11160.8 / 15242.3</td><td>0.62</td><td>67.8</td><td>128</td><td>5017</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ stock</td><td>96</td><td>0</td><td>1858.6 / 5178.4 / 8696.2</td><td>15473.9 / 38811.2</td><td>0.34</td><td>38.9</td><td>128</td><td>10711</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ patched</td><td>96</td><td>0</td><td>507.1 / 3250.7 / 6846.3</td><td>8698.6 / 26949.3</td><td>0.56</td><td>63.1</td><td>128</td><td>10711</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>324.3 / 3852.5 / 6730.5</td><td>11931.4 / 31514.1</td><td>0.44</td><td>49.3</td><td>128</td><td>13367</td></tr>
@@ -157,7 +165,8 @@
       576 paired requests. The local per-request measurements and prompt IDs are in
       <code>.cache/gemma-3-1b-bench/real-workload/</code>. GPTQModel measurements were
       recorded on <time datetime="2026-12-26">26 December 2026</time> in
-      <code>.cache/gemma-3-1b-bench/real-workload/t4-gptqmodel-dolly96/</code>.</p>
+      <code>.cache/gemma-3-1b-bench/real-workload/t4-gptqmodel-dolly96/</code>. The llama.cpp logs are in
+      <code>.cache/gemma-3-1b-bench/real-workload/t4-llamacpp-dolly96/</code>.</p>
 
     <h3>CUDA kernel follow-ups from llama.cpp</h3>
     <ul>

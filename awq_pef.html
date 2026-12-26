@@ -66,7 +66,8 @@
       had a 60-second limit.</p>
     <p>GPTQModel 7.6.0 used <code>AWQ_EXLLAMA_V2</code> with
       PyTorch 2.11.0+cu128 and Transformers 5.27.1. It ran each burst as one
-      left-padded batch, with the original prompt tokens preserved by the attention mask. Dashes indicate pending GPTQModel runs.
+      left-padded batch, with the original prompt tokens preserved by the attention mask.
+      Dashes indicate pending GPTQModel runs.
       <a href="tools/benchmark/gptqmodel_awq.py">GPTQModel benchmark adapter</a></p>
 
     <h3>Results</h3>
@@ -81,10 +82,10 @@
         <tbody>
           <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>13.0</td><td>20.9</td><td>18.5</td><td>22.8</td><td>37.2</td><td>16.7</td></tr>
           <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>13.9</td><td>22.4</td><td>19.8</td><td>32.8</td><td>38.4</td><td>—</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>13.7</td><td>21.5</td><td>18.3</td><td>28.4</td><td>37.1</td><td>—</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>13.7</td><td>21.5</td><td>18.3</td><td>28.4</td><td>37.1</td><td>12.9</td></tr>
           <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>35.8</td><td>57.3</td><td>45.0</td><td>90.2</td><td>132.2</td><td>85.5</td></tr>
           <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>41.1</td><td>69.9</td><td>55.3</td><td>135.7</td><td>155.2</td><td>—</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>38.9</td><td>63.1</td><td>49.3</td><td>117.6</td><td>152.2</td><td>—</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>38.9</td><td>63.1</td><td>49.3</td><td>117.6</td><td>152.2</td><td>82.6</td></tr>
         </tbody>
       </table>
     </div>
@@ -115,6 +116,7 @@
           <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>97.2 / 220.4 / 481.6</td><td>6504.4 / 7820.9</td><td>0.16</td><td>18.3</td><td>128</td><td>8855</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>49.8 / 208.7 / 555.3</td><td>4151.8 / 5208.5</td><td>0.25</td><td>28.4</td><td>128</td><td>7925</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>TurboMind</td><td>96</td><td>0</td><td>53.3 / 202.6 / 568.9</td><td>3198.8 / 3993.5</td><td>0.33</td><td>37.1</td><td>128</td><td>9589</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>GPTQModel AWQ</td><td>96</td><td>0</td><td>91.8 / 279.7 / 651.3</td><td>9505.9 / 10652.8</td><td>0.11</td><td>12.9</td><td>128</td><td>7215</td></tr>
         </tbody>
       </table>
     </div>
@@ -143,6 +145,7 @@
           <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>96</td><td>0</td><td>324.3 / 3852.5 / 6730.5</td><td>11931.4 / 31514.1</td><td>0.44</td><td>49.3</td><td>128</td><td>13367</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>vLLM Marlin</td><td>96</td><td>0</td><td>153.9 / 1154.5 / 2845.8</td><td>5841.7 / 14153.1</td><td>1.05</td><td>117.6</td><td>128</td><td>7997</td></tr>
           <tr><th scope="row">Qwen3 8B</th><td>TurboMind</td><td>96</td><td>0</td><td>152.5 / 1000.0 / 2908.6</td><td>4585.7 / 10082.9</td><td>1.36</td><td>152.2</td><td>128</td><td>9621</td></tr>
+          <tr><th scope="row">Qwen3 8B</th><td>GPTQModel AWQ</td><td>96</td><td>0</td><td>248.3 / 1657.1 / 4023.7</td><td>9362.2 / 14935.8</td><td>0.74</td><td>82.6</td><td>128</td><td>8517</td></tr>
         </tbody>
       </table>
     </div>
@@ -152,6 +155,20 @@
       <code>.cache/gemma-3-1b-bench/real-workload/</code>. GPTQModel measurements were
       recorded on <time datetime="2026-12-26">26 December 2026</time> in
       <code>.cache/gemma-3-1b-bench/real-workload/t4-gptqmodel-dolly96/</code>.</p>
+
+    <h3>CUDA kernel follow-ups from llama.cpp</h3>
+    <ul>
+      <li>Prototype W4A8 on the T4. Quantize activations to INT8 on the GPU and
+        multiply directly from packed AWQ weights, applying the group scales and
+        zero points inside the kernel. Compare prefill time and output quality
+        with the existing AWQ and INT8 paths.
+        <a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cuda/mmq.cu">llama.cpp quantized matmul</a></li>
+      <li>Benchmark fewer K splits when there are enough output tiles to fill the GPU.
+        CT2's fused AWQ GEMM always writes eight partial slices. llama.cpp's Stream-K
+        path writes complete tiles directly and reduces partials only for shared tiles.
+        <a href="src/ops/awq/gemm_gpu.cu">CT2 AWQ GEMM</a> ·
+        <a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cuda/mmq.cuh">llama.cpp Stream-K</a></li>
+    </ul>
 
     <section id="cpu" aria-labelledby="cpu-title">
     <h2 id="cpu-title">Dolly 15K on AMD Ryzen AI MAX+ PRO 395</h2>

@@ -1,20 +1,35 @@
 """GPTQModel runtime adapter for the T4 AWQ request benchmark."""
 
 import time
+from contextlib import nullcontext
 from importlib.metadata import version
+from unittest.mock import patch
 
 
-def load_gptqmodel(model_dir, stops):
+def load_gptqmodel(model_dir, stops, *, stage_checkpoint_on_cpu=False):
     import torch
     from gptqmodel import GPTQModel
     from gptqmodel.utils.backend import BACKEND
     from transformers.generation.streamers import BaseStreamer
 
     device = torch.device("cuda:0")
-    engine = GPTQModel.load(
-        str(model_dir), device=str(device), dtype=torch.float16,
-        backend=BACKEND.AWQ_EXLLAMA_V2,
-    )
+    load_context = nullcontext()
+    if stage_checkpoint_on_cpu:
+        from accelerate.utils import modeling
+
+        load_file = modeling.safe_load_file
+
+        def load_on_cpu(path, device="cpu"):
+            return load_file(path, device="cpu")
+
+        # Stage shards on the host when direct CUDA safetensors loading fails.
+        load_context = patch.object(modeling, "safe_load_file", load_on_cpu)
+
+    with load_context:
+        engine = GPTQModel.load(
+            str(model_dir), device=str(device), dtype=torch.float16,
+            backend=BACKEND.AWQ_EXLLAMA_V2,
+        )
     engine.model.eval()
     kernels = sorted({
         type(module).__name__

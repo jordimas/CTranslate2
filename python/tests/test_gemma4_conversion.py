@@ -42,6 +42,119 @@ def test_gemma4_converts_heterogeneous_head_dim():
     Gemma4Loader().get_model_spec(copy.deepcopy(model))
 
 
+@pytest.mark.parametrize(
+    ("layout", "head_dim"), [("gemm", 16), ("gemm", 64), ("gemv", 16)]
+)
+def test_gemma4_partial_rope_permutes_packed_qk(layout, head_dim):
+    import torch
+
+    from transformers import AwqConfig
+
+    config = _tiny_config(
+        hidden_size=128,
+        intermediate_size=128,
+        head_dim=16,
+        global_head_dim=head_dim,
+        rope_parameters={
+            "sliding_attention": {"rope_type": "default", "rope_theta": 10000.0},
+            "full_attention": {
+                "rope_type": "proportional",
+                "rope_theta": 1000000.0,
+                "partial_rotary_factor": 0.25,
+            },
+        },
+    )
+    model = transformers.Gemma4ForCausalLM(config).half().eval()
+    model.config.quantization_config = AwqConfig(version=layout, group_size=32, bits=4)
+    generator = torch.Generator().manual_seed(2)
+
+    def pack(codes, gemm=False):
+        codes = codes.reshape(codes.shape[0], -1, 8)
+        if gemm:
+            # Physical order of the eight 4-bit outputs in each AWQ GEMM word.
+            codes = codes[..., [0, 2, 4, 6, 1, 3, 5, 7]]
+        return (codes << torch.arange(0, 32, 4, dtype=torch.int32)).sum(
+            dim=-1, dtype=torch.int32
+        )
+
+    def pad_groups(tensor):
+        return torch.nn.functional.pad(tensor, (0, (-tensor.shape[1]) % 8))
+
+    for layer in model.model.layers:
+        for block, names in (
+            (layer.self_attn, ("q_proj", "k_proj", "v_proj", "o_proj")),
+            (layer.mlp, ("gate_proj", "up_proj", "down_proj")),
+        ):
+            for name in names:
+                linear = getattr(block, name, None)
+                if linear is None:
+                    continue
+                width_in, width_out = linear.in_features, linear.out_features
+                codes = torch.randint(
+                    0, 16, (width_in, width_out), generator=generator, dtype=torch.int32
+                )
+                zeros = torch.randint(
+                    0,
+                    16,
+                    (width_in // 32, width_out),
+                    generator=generator,
+                    dtype=torch.int32,
+                )
+                scales = torch.rand(
+                    width_in // 32, width_out, generator=generator, dtype=torch.float16
+                )
+                linear.qweight = pack(codes, gemm=True) if layout == "gemm" else pack(codes.T)
+                linear.qzeros = (
+                    pack(zeros, gemm=True) if layout == "gemm" else pack(pad_groups(zeros.T))
+                )
+                linear.scales = scales if layout == "gemm" else pad_groups(scales.T)
+                linear.codes = codes
+                linear.zeros = zeros
+                linear.logical_scales = scales
+
+    attention = model.model.layers[1].self_attn
+    with torch.no_grad():
+        attention.q_norm.weight.copy_(torch.arange(head_dim))
+        attention.k_norm.weight.copy_(1 + torch.arange(head_dim))
+    q, k = attention.q_proj, attention.k_proj
+    rotary_half = head_dim // 8
+    perm = [
+        *range(rotary_half),
+        *range(head_dim // 2, head_dim // 2 + rotary_half),
+        *range(rotary_half, head_dim // 2),
+        *range(head_dim // 2 + rotary_half, head_dim),
+    ]
+
+    def reordered(tensor):
+        return tensor.reshape(tensor.shape[0], -1, head_dim)[:, :, perm].flatten(1)
+
+    spec = Gemma4Loader().get_model_spec(model).decoder.layer[1].self_attention
+    for field, source in (
+        ("weight", "codes"), ("weight_zero", "zeros"), ("weight_scale", "logical_scales")
+    ):
+        # The K projection also supplies V, which retains its unpermuted channels.
+        expected = torch.cat(
+            [
+                reordered(getattr(q, source)),
+                reordered(getattr(k, source)),
+                getattr(k, source),
+            ],
+            dim=1,
+        )
+        if layout == "gemv":
+            expected = expected.T
+            if field != "weight":
+                expected = pad_groups(expected)
+            if field != "weight_scale":
+                expected = pack(expected)
+        elif field != "weight_scale":
+            expected = pack(expected, gemm=True)
+        torch.testing.assert_close(getattr(spec.linear[0], field), expected)
+    torch.testing.assert_close(spec.q_norm.gamma, torch.arange(head_dim)[perm].half())
+    torch.testing.assert_close(spec.k_norm.gamma, (1 + torch.arange(head_dim))[perm].half())
+    torch.testing.assert_close(spec.v_norm.gamma, torch.ones(head_dim, dtype=torch.float16))
+
+
 def test_gemma4_sliding_window_prefill_and_generation(tmp_path):
     import torch
 

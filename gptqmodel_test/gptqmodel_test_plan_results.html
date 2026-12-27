@@ -14,7 +14,7 @@ th { background: #edf2f7; }
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 27 December 2026 13:39 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 27 December 2026 13:57 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <h2>English to Catalan, CUDA</h2>
 <p>First 200 sentences of FLORES-200 devtest, greedy decoding, at most 128 new tokens, one sentence at a time, on a CUDA GPU.
 BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
@@ -26,7 +26,7 @@ tokens over total generation time, including prompt processing.</p>
 <tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.38</td><td>13.22 <small class="change">(-1.2%)</small></td><td>13.22</td><td>105.0</td><td class="winner" title="Best value">142.3 <small class="change">(+35.5%)</small></td><td>87.4</td></tr>
 <tr><td>Phi-3-mini-4k-instruct</td><td>16.34</td><td>—</td><td>—</td><td>35.9</td><td>—</td><td>—</td></tr>
 <tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.64</td><td>18.72 <small class="change">(-9.3%)</small></td><td>18.72</td><td>98.3</td><td class="winner" title="Best value">115.4 <small class="change">(+17.4%)</small></td><td>70.9</td></tr>
-<tr><td>gemma-4-12B-it</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>gemma-4-12B-it</td><td>35.26</td><td>—</td><td>—</td><td>12.1</td><td>—</td><td>—</td></tr>
 </table>
 <p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16. Percentages in the CT2 AWQ columns are relative to INT8. A dash marks an unavailable result.</p>
 <h2>Families supported by CT2 and GPTQModel</h2>
@@ -40,7 +40,7 @@ tokens over total generation time, including prompt processing.</p>
 <tr><td>Llama</td><td>LlamaQModel</td><td>yes</td><td>TinyLlama/TinyLlama-1.1B-Chat-v1.0</td><td>Passes with explicit GEMV loader</td><td>0.0001 / 8.7570</td><td>Shared GEMV loader and CUDA GEMV group-size handling</td></tr>
 <tr><td>Phi-3</td><td>Phi3QModel</td><td>yes</td><td>microsoft/Phi-3-mini-4k-instruct</td><td>Not run</td><td>Both quantizations failed with missing q_zeros</td><td>Awaiting a GPTQModel AWQ checkpoint</td></tr>
 <tr><td>Gemma 3</td><td>Gemma3QModel</td><td>yes</td><td>jordimas/gemma-3-1b-it</td><td>Not rerun on 7.15.0</td><td>GEMM translation completed on 7.15.0 with tensor names restored</td><td>Handle GPTQModel tensor names during conversion</td></tr>
-<tr><td>Gemma 4 (dense)</td><td>Gemma4UnifiedForConditionalGenerationGPTQ</td><td>yes</td><td>google/gemma-4-12B-it</td><td>Not run</td><td>Pending text-only INT8 and AWQ benchmarks</td><td>Pending AWQ verification</td></tr>
+<tr><td>Gemma 4 (dense)</td><td>Gemma4UnifiedForConditionalGenerationGPTQ</td><td>yes</td><td>google/gemma-4-12B-it</td><td>Not run</td><td>AWQ GEMM conversion blocked by partial RoPE</td><td>Permute packed Q/K output channels and their quantization metadata for partial RoPE</td></tr>
 </table>
 </div>
 <h3>B. CT2 does not convert AWQ checkpoints yet (22 families)</h3>

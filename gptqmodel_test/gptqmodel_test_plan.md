@@ -23,7 +23,7 @@ The sections group them by whether the CT2 converter accepts AWQ checkpoints.
 | Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0001 / 8.7570 | Shared GEMV loader and CUDA GEMV group-size handling |
 | Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Not run | Both quantizations failed with missing q_zeros | Awaiting a GPTQModel AWQ checkpoint |
 | Gemma 3 | Gemma3QModel | yes | jordimas/gemma-3-1b-it | Not run | Not rerun on 7.15.0 | GEMM translation completed on 7.15.0 with tensor names restored | Handle GPTQModel tensor names during conversion |
-| Gemma 4 (dense) | Gemma4UnifiedForConditionalGenerationGPTQ | yes | google/gemma-4-12B-it | Not run | Not run | Pending text-only INT8 and AWQ benchmarks | Pending AWQ verification |
+| Gemma 4 (dense) | Gemma4UnifiedForConditionalGenerationGPTQ | yes | google/gemma-4-12B-it | Not run | Not run | AWQ GEMM conversion blocked by partial RoPE | Permute packed Q/K output channels and their quantization metadata for partial RoPE |
 
 The shared GEMV loader issue affects the standard converter with GPTQModel
 7.10.0. The CUDA GEMV group-size issue affects checkpoints with padded scale
@@ -215,6 +215,16 @@ the CUDA results table. The Gemma 4 E2B INT8 rerun reproduced the KV-sharing
 conversion error. The 7.15.0 GEMM diagnostic completed the first decoder layer
 and entered the second. Quantization stopped there because the CT2 loader
 rejects this checkpoint's shared layers for both INT8 and AWQ.
+
+### Gemma 4 12B dense CUDA run
+
+The dense Unified checkpoint is `google/gemma-4-12B-it` at revision
+`43c9d014b231474fa7212dbb48a762566c2b255d`. A converter check using
+one full-attention layer with the checkpoint's AWQ GEMM tensor dimensions
+reproduced a reshape error in the partial RoPE permutation. The fused
+packed matrix has shape `[3840, 1152]`, and the converter treats its input
+rows as dense Q/K output channels. The branch and master AWQ translation
+runs both require the converted checkpoint, so neither has a result.
 
 ## Pass criteria (proposed)
 

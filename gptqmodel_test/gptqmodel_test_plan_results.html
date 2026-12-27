@@ -14,47 +14,96 @@ th { background: #edf2f7; }
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 27 December 2026 20:35 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 27 December 2026 21:44 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <p>All translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
 relative to INT8. A dash marks an unavailable result.</p>
+<h2>Current benchmarks</h2>
+<h3>English to Catalan, CUDA</h3>
+<table>
+<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>Master AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th><th>Master AWQ tokens/s</th></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.65</td><td>6.63 <small class="change">(-13.4%)</small></td><td>6.63</td><td>118.8</td><td class="winner" title="Best value">122.0 <small class="change">(+2.7%)</small></td><td>95.8</td></tr>
+<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">10.69</td><td>6.72 <small class="change">(-37.1%)</small></td><td>6.72</td><td>89.9</td><td class="winner" title="Best value">90.9 <small class="change">(+1.1%)</small></td><td>81.2</td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.38</td><td>13.22 <small class="change">(-1.2%)</small></td><td>13.22</td><td>97.0</td><td class="winner" title="Best value">114.1 <small class="change">(+17.6%)</small></td><td>85.7</td></tr>
+<tr><td>Phi-3-mini-4k-instruct</td><td>16.34</td><td>—</td><td>—</td><td>35.0</td><td>—</td><td>—</td></tr>
+<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.64</td><td>18.72 <small class="change">(-9.3%)</small></td><td>18.72</td><td>66.6</td><td class="winner" title="Best value">82.5 <small class="change">(+23.9%)</small></td><td>65.9</td></tr>
+<tr><td>gemma-4-12B-it</td><td>35.26</td><td>—</td><td>—</td><td>11.9</td><td>—</td><td>—</td></tr>
+</table>
+
+<h4>Qwen3-0.6B sample translations</h4>
+<h5>Sentence 1</h5>
+<table>
+<tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
+<tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Quan es de 4 mesos, mice que no han diabès que usavien a ser diabétics,&quot; ha dit.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>&quot;Esmentem 4 mesos de mice que són no diabetics que són anteriors a ser diabetics,&quot; aclarà.</td></tr>
+</table>
+<h5>Sentence 2</h5>
+<table>
+<tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
+<tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor de medic en Dalhousie University, Halifax, Nova Scotia, i comandant del divisió de medicina i ciència de l&#x27;An Académica Canadian, ha rebut que la investigació és a la seu moment.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i director de la divisió clínica i científica de l&#x27;Associació Canadiana de Diabetologia, ha avisat que la investigació és still en seu etat d&#x27;aparència.</td></tr>
+</table>
+<h5>Sentence 3</h5>
+<table>
+<tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
+<tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>He s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclar</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Aquesta és una resposta que respondi solament la traducció del text.</td></tr>
+</table>
+<h5>Sentence 4</h5>
+<table>
+<tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
+<tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Sara Danius, jefe de la comunitat Nobel per la literatura, a la Acadèmia de Sverige, ha publicat a la radio Sveriges Radio, el comitat, que no pote afrontar Bob Dylan directament per a l&#x27;any 2016, i ha abandonat aquesta intent.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Sara Danius, senadora del comitè Nobel per la literatura al Academy de Sverige, publicà en un programa de radio en Sverige el 1 de març, el comitè, que no pò retenir la solució directa d&#x27;Bob Dylan per a la reunió Nobel 2016 en literatura, ha abandonat els seus esforços.</td></tr>
+</table>
+<h5>Sentence 5</h5>
+<table>
+<tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
+<tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dusius ha dit: &quot;Aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, a</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Danius ha dit: &quot;Així ara no fa més que fer-ho. He lluitat i emis emails a l&#x27;únic collaborador de l&#x27;any i he receu resents respostes.&quot;</td></tr>
+</table>
+
 <h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 <h3>A. CT2 converts AWQ checkpoints (6 families)</h3>
 <div style="overflow-x: auto">
 <table>
 <tr><th>Family</th><th>GPTQModel class</th><th>Own code</th><th>Test model</th><th>gemm CPU</th><th>gemv convert</th><th>CUDA gemm / gemv</th><th>CT2 fixes needed</th></tr>
-<tr><td>Qwen2</td><td>Qwen2QModel</td><td>yes</td><td>Qwen/Qwen2.5-0.5B-Instruct</td><td>Fails as saved; passes with names restored</td><td>Passes with names restored on 7.15.0 or with explicit GEMV loader on 7.10.0</td><td>0.0002 / NaN</td><td>Shared GEMV loader and CUDA GEMV group-size handling</td></tr>
+<tr><td>Qwen2</td><td>Qwen2QModel</td><td>yes</td><td>Qwen/Qwen2.5-0.5B-Instruct</td><td>Fails as saved; passes with names restored</td><td>Passes with names restored on 7.15.0 or with explicit GEMV loader on 7.10.0</td><td>0.0002 / 0.0001</td><td>Shared GEMV loader</td></tr>
 <tr><td>Qwen3</td><td>Qwen3QModel</td><td>yes</td><td>Qwen/Qwen3-0.6B</td><td>Fails as saved; passes with names restored</td><td>Passes with explicit GEMV loader</td><td>0.0002 / 0.0002</td><td>Shared GEMV loader</td></tr>
-<tr><td>Llama</td><td>LlamaQModel</td><td>yes</td><td>TinyLlama/TinyLlama-1.1B-Chat-v1.0</td><td>Fails as saved; passes with names restored</td><td>Passes with explicit GEMV loader</td><td>0.0001 / 8.7570</td><td>Shared GEMV loader and CUDA GEMV group-size handling</td></tr>
-<tr><td>Phi-3</td><td>Phi3QModel</td><td>yes</td><td>microsoft/Phi-3-mini-4k-instruct</td><td>Not run</td><td>Not run</td><td>Both quantizations failed with missing q_zeros</td><td>Awaiting a GPTQModel AWQ checkpoint</td></tr>
-<tr><td>Gemma 3</td><td>Gemma3QModel</td><td>yes</td><td>jordimas/gemma-3-1b-it</td><td>Not run</td><td>Not rerun on 7.15.0</td><td>GEMM translation completed on 7.15.0 with tensor names restored</td><td>Handle GPTQModel tensor names during conversion</td></tr>
-<tr><td>Gemma 4 (dense)</td><td>Gemma4UnifiedForConditionalGenerationGPTQ</td><td>yes</td><td>google/gemma-4-12B-it</td><td>Not run</td><td>Synthetic packed projection check passed</td><td>AWQ GEMM converter fix verified; translation pending</td><td>Validate the pinned GPTQModel checkpoint on CUDA</td></tr>
+<tr><td>Llama</td><td>LlamaQModel</td><td>yes</td><td>TinyLlama/TinyLlama-1.1B-Chat-v1.0</td><td>Fails as saved; passes with names restored</td><td>Passes with explicit GEMV loader</td><td>0.0001 / 0.0000</td><td>Shared GEMV loader</td></tr>
+<tr><td>Phi-3</td><td>Phi3QModel</td><td>yes</td><td>microsoft/Phi-3-mini-4k-instruct</td><td>Not run</td><td>Awaiting a checkpoint</td><td>Both 7.15.0 CPU exports timed out in layer 0</td><td>Awaiting a GPTQModel AWQ checkpoint</td></tr>
+<tr><td>Gemma 3</td><td>Gemma3QModel</td><td>yes</td><td>jordimas/gemma-3-1b-it</td><td>Not run</td><td>7.15.0 export timed out at layer 2 on CPU and layer 18 with CUDA BLAS assistance</td><td>0.0001 / awaiting a GEMV export</td><td>Handle GPTQModel tensor names during conversion</td></tr>
+<tr><td>Gemma 4 (dense)</td><td>Gemma4UnifiedForConditionalGenerationGPTQ</td><td>yes</td><td>google/gemma-4-12B-it</td><td>Not run</td><td>Synthetic packed projection check passed</td><td>AWQ GEMM converter fix verified; 7.15.0 CPU export timed out in layer 0</td><td>Validate the pinned GPTQModel checkpoint on CUDA</td></tr>
 </table>
 </div>
 <h3>B. CT2 does not convert AWQ checkpoints yet (22 families)</h3>
 <div style="overflow-x: auto">
 <table>
 <tr><th>Family</th><th>GPTQModel class</th><th>Own code</th><th>Test model</th><th>Result</th></tr>
-<tr><td>BART</td><td>BartQModel</td><td>yes</td><td>facebook/bart-base</td><td>Not run</td></tr>
-<tr><td>Marian</td><td>MarianQModel</td><td>no</td><td>Helsinki-NLP/opus-mt-en-ca</td><td>Not run</td></tr>
+<tr><td>BART</td><td>BartQModel</td><td>yes</td><td>facebook/bart-base</td><td>Both 7.15.0 exports require a standalone BartForCausalLM checkpoint</td></tr>
+<tr><td>Marian</td><td>MarianQModel</td><td>no</td><td>Helsinki-NLP/opus-mt-en-ca</td><td>Both 7.15.0 exports require a standalone MarianForCausalLM checkpoint</td></tr>
 <tr><td>MBART</td><td>MBartQModel</td><td>no</td><td>To choose</td><td>Not run</td></tr>
 <tr><td>Pegasus</td><td>PegasusQModel</td><td>no</td><td>To choose</td><td>Not run</td></tr>
-<tr><td>OPT</td><td>OptQModel</td><td>yes</td><td>facebook/opt-125m</td><td>Not run</td></tr>
-<tr><td>GPTBigCode</td><td>GptBigCodeQModel</td><td>yes</td><td>bigcode/tiny_starcoder_py</td><td>Not run</td></tr>
-<tr><td>GPT-2</td><td>GPT2QModel</td><td>yes</td><td>openai-community/gpt2</td><td>Not run</td></tr>
+<tr><td>OPT</td><td>OptQModel</td><td>yes</td><td>facebook/opt-125m</td><td>Both smoke exports succeeded. Both conversions exited with a missing weight attribute error and produced no artifact</td></tr>
+<tr><td>GPTBigCode</td><td>GptBigCodeQModel</td><td>yes</td><td>bigcode/tiny_starcoder_py</td><td>Both 7.15.0 CPU exports reached layer 2 and exceeded the 4-minute time limit</td></tr>
+<tr><td>GPT-2</td><td>GPT2QModel</td><td>yes</td><td>openai-community/gpt2</td><td>Both 7.15.0 CPU exports reached the first layer and exceeded the 4-minute time limit</td></tr>
 <tr><td>GPT-J</td><td>GptJQModel</td><td>yes</td><td>To choose</td><td>Not run</td></tr>
-<tr><td>CodeGen</td><td>CodeGenQModel</td><td>yes</td><td>Salesforce/codegen-350M-mono</td><td>Not run</td></tr>
-<tr><td>GPT-NeoX</td><td>GPTNeoXQModel</td><td>yes</td><td>EleutherAI/pythia-160m</td><td>Not run</td></tr>
-<tr><td>Whisper</td><td>WhisperDecoderQModel</td><td>yes</td><td>openai/whisper-tiny</td><td>Not run</td></tr>
-<tr><td>BLOOM</td><td>BloomQModel</td><td>yes</td><td>bigscience/bloom-560m</td><td>Not run</td></tr>
+<tr><td>CodeGen</td><td>CodeGenQModel</td><td>yes</td><td>Salesforce/codegen-350M-mono</td><td>Both 7.15.0 CPU exports exceeded the 4-minute time limit</td></tr>
+<tr><td>GPT-NeoX</td><td>GPTNeoXQModel</td><td>yes</td><td>EleutherAI/pythia-160m</td><td>Both 7.15.0 CPU exports reached layer 2 and exceeded the 4-minute time limit</td></tr>
+<tr><td>Whisper</td><td>WhisperDecoderQModel</td><td>yes</td><td>openai/whisper-tiny</td><td>Both layouts exported with the repository&#x27;s audio fixtures. Both conversions exited with a missing weight attribute error and produced no artifact</td></tr>
+<tr><td>BLOOM</td><td>BloomQModel</td><td>yes</td><td>bigscience/bloom-560m</td><td>Both 7.15.0 CPU exports reached layer 1 and exceeded the 4-minute time limit</td></tr>
 <tr><td>MPT</td><td>MptQModel</td><td>yes</td><td>To choose</td><td>Not run</td></tr>
 <tr><td>Gemma</td><td>LlamaQModel</td><td>yes</td><td>To choose</td><td>Not run</td></tr>
 <tr><td>Gemma 2</td><td>Gemma2QModel</td><td>yes</td><td>To choose</td><td>Not run</td></tr>
-<tr><td>Qwen3.5</td><td>Qwen3_5QModel</td><td>yes</td><td>To choose</td><td>Not run</td></tr>
-<tr><td>Phi</td><td>PhiQModel</td><td>yes</td><td>microsoft/phi-2</td><td>Not run</td></tr>
-<tr><td>Falcon</td><td>FalconQModel</td><td>yes</td><td>To choose</td><td>Not run</td></tr>
+<tr><td>Qwen3.5</td><td>Qwen3_5QModel</td><td>yes</td><td>Qwen/Qwen3.5-0.8B</td><td>Both reduced-calibration CPU exports exceeded the 7-minute time limit</td></tr>
+<tr><td>Phi</td><td>PhiQModel</td><td>yes</td><td>microsoft/phi-2</td><td>Both 7.15.0 CPU exports reached layer 0 and exceeded the 4-minute time limit</td></tr>
+<tr><td>Falcon</td><td>FalconQModel</td><td>yes</td><td>tiiuae/falcon-rw-1b</td><td>Both reduced-calibration CPU exports reached layer 2 and exceeded the 7-minute time limit</td></tr>
 <tr><td>BERT</td><td>BertDecoderQModel</td><td>no</td><td>To choose</td><td>Not run</td></tr>
 <tr><td>XLM-RoBERTa</td><td>XLMRobertaDecoderQModel</td><td>no</td><td>To choose</td><td>Not run</td></tr>
 <tr><td>RoBERTa</td><td>RobertaDecoderQModel</td><td>yes</td><td>To choose</td><td>Not run</td></tr>

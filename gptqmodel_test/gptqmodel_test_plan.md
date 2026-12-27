@@ -18,16 +18,25 @@ The sections group them by whether the CT2 converter accepts AWQ checkpoints.
 
 | Family | GPTQModel class | Own code | Test model | gemm CPU | gemv convert | CUDA gemm / gemv | CT2 fixes needed |
 |---|---|---|---|---|---|---|---|
-| Qwen2 | Qwen2QModel | yes | Qwen/Qwen2.5-0.5B-Instruct | Fails as saved; passes with names restored | Passes with names restored on 7.15.0 or with explicit GEMV loader on 7.10.0 | 0.0002 / NaN | Shared GEMV loader and CUDA GEMV group-size handling |
+| Qwen2 | Qwen2QModel | yes | Qwen/Qwen2.5-0.5B-Instruct | Fails as saved; passes with names restored | Passes with names restored on 7.15.0 or with explicit GEMV loader on 7.10.0 | 0.0002 / 0.0001 | Shared GEMV loader |
 | Qwen3 | Qwen3QModel | yes | Qwen/Qwen3-0.6B | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0002 / 0.0002 | Shared GEMV loader |
-| Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0001 / 8.7570 | Shared GEMV loader and CUDA GEMV group-size handling |
-| Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Not run | Both quantizations failed with missing q_zeros | Awaiting a GPTQModel AWQ checkpoint |
-| Gemma 3 | Gemma3QModel | yes | jordimas/gemma-3-1b-it | Not run | Not rerun on 7.15.0 | GEMM translation completed on 7.15.0 with tensor names restored | Handle GPTQModel tensor names during conversion |
-| Gemma 4 (dense) | Gemma4UnifiedForConditionalGenerationGPTQ | yes | google/gemma-4-12B-it | Not run | Synthetic packed projection check passed | AWQ GEMM converter fix verified; translation pending | Validate the pinned GPTQModel checkpoint on CUDA |
+| Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0001 / 0.0000 | Shared GEMV loader |
+| Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Awaiting a checkpoint | Both 7.15.0 CPU exports timed out in layer 0 | Awaiting a GPTQModel AWQ checkpoint |
+| Gemma 3 | Gemma3QModel | yes | jordimas/gemma-3-1b-it | Not run | 7.15.0 export timed out at layer 2 on CPU and layer 18 with CUDA BLAS assistance | 0.0001 / awaiting a GEMV export | Handle GPTQModel tensor names during conversion |
+| Gemma 4 (dense) | Gemma4UnifiedForConditionalGenerationGPTQ | yes | google/gemma-4-12B-it | Not run | Synthetic packed projection check passed | AWQ GEMM converter fix verified; 7.15.0 CPU export timed out in layer 0 | Validate the pinned GPTQModel checkpoint on CUDA |
 
 The shared GEMV loader issue affects the standard converter with GPTQModel
-7.10.0. The CUDA GEMV group-size issue affects checkpoints with padded scale
-rows, as observed for Qwen2 and Llama.
+7.10.0. A Tesla T4 rerun on `e349df39` reused the 7.10.0 exports and
+verified that 4-bit GEMM/128 and GEMV/128 both meet the 0.05 nats/token
+limit for Qwen2, Qwen3, and TinyLlama. The CUDA padded-group regression
+also passed. The native test build used the checkout's local qualification
+of `ctranslate2::cuda::get_device_properties()` in `tests/layers_test.cc`.
+The original Qwen2 and TinyLlama GEMV failures are recorded below.
+The rerun also scored the restored Gemma 3 GEMM export against GPTQModel on
+CUDA. That checkpoint was exported with 7.15.0 and scored with the 7.10.0
+Torch AWQ backend. The CT2 branch and pinned master builds used CUDA 11.8
+and SM 75. The CUDA Python environment used PyTorch 2.14.1+cu126 and
+Transformers 5.27.1.
 
 The Gemma 4 benchmark targets the dense 12B Unified checkpoint used in the
 [CT2 conversion guide](../docs/guides/transformers.md#gemma-4-text-only).
@@ -43,24 +52,24 @@ the same tests as in A.
 
 | Family | GPTQModel class | Own code | Test model | Result |
 |---|---|---|---|---|
-| BART | BartQModel | yes | facebook/bart-base | Not run |
-| Marian | MarianQModel | no | Helsinki-NLP/opus-mt-en-ca | Not run |
+| BART | BartQModel | yes | facebook/bart-base | Both 7.15.0 exports require a standalone BartForCausalLM checkpoint |
+| Marian | MarianQModel | no | Helsinki-NLP/opus-mt-en-ca | Both 7.15.0 exports require a standalone MarianForCausalLM checkpoint |
 | MBART | MBartQModel | no | To choose | Not run |
 | Pegasus | PegasusQModel | no | To choose | Not run |
-| OPT | OptQModel | yes | facebook/opt-125m | Not run |
-| GPTBigCode | GptBigCodeQModel | yes | bigcode/tiny_starcoder_py | Not run |
-| GPT-2 | GPT2QModel | yes | openai-community/gpt2 | Not run |
+| OPT | OptQModel | yes | facebook/opt-125m | Both smoke exports succeeded. Both conversions exited with a missing weight attribute error and produced no artifact |
+| GPTBigCode | GptBigCodeQModel | yes | bigcode/tiny_starcoder_py | Both 7.15.0 CPU exports reached layer 2 and exceeded the 4-minute time limit |
+| GPT-2 | GPT2QModel | yes | openai-community/gpt2 | Both 7.15.0 CPU exports reached the first layer and exceeded the 4-minute time limit |
 | GPT-J | GptJQModel | yes | To choose | Not run |
-| CodeGen | CodeGenQModel | yes | Salesforce/codegen-350M-mono | Not run |
-| GPT-NeoX | GPTNeoXQModel | yes | EleutherAI/pythia-160m | Not run |
-| Whisper | WhisperDecoderQModel | yes | openai/whisper-tiny | Not run |
-| BLOOM | BloomQModel | yes | bigscience/bloom-560m | Not run |
+| CodeGen | CodeGenQModel | yes | Salesforce/codegen-350M-mono | Both 7.15.0 CPU exports exceeded the 4-minute time limit |
+| GPT-NeoX | GPTNeoXQModel | yes | EleutherAI/pythia-160m | Both 7.15.0 CPU exports reached layer 2 and exceeded the 4-minute time limit |
+| Whisper | WhisperDecoderQModel | yes | openai/whisper-tiny | Both layouts exported with the repository's audio fixtures. Both conversions exited with a missing weight attribute error and produced no artifact |
+| BLOOM | BloomQModel | yes | bigscience/bloom-560m | Both 7.15.0 CPU exports reached layer 1 and exceeded the 4-minute time limit |
 | MPT | MptQModel | yes | To choose | Not run |
 | Gemma | LlamaQModel | yes | To choose | Not run |
 | Gemma 2 | Gemma2QModel | yes | To choose | Not run |
-| Qwen3.5 | Qwen3_5QModel | yes | To choose | Not run |
-| Phi | PhiQModel | yes | microsoft/phi-2 | Not run |
-| Falcon | FalconQModel | yes | To choose | Not run |
+| Qwen3.5 | Qwen3_5QModel | yes | Qwen/Qwen3.5-0.8B | Both reduced-calibration CPU exports exceeded the 7-minute time limit |
+| Phi | PhiQModel | yes | microsoft/phi-2 | Both 7.15.0 CPU exports reached layer 0 and exceeded the 4-minute time limit |
+| Falcon | FalconQModel | yes | tiiuae/falcon-rw-1b | Both reduced-calibration CPU exports reached layer 2 and exceeded the 7-minute time limit |
 | BERT | BertDecoderQModel | no | To choose | Not run |
 | XLM-RoBERTa | XLMRobertaDecoderQModel | no | To choose | Not run |
 | RoBERTa | RobertaDecoderQModel | yes | To choose | Not run |
@@ -225,7 +234,8 @@ rejects this checkpoint's shared layers for both INT8 and AWQ.
 The dense Unified checkpoint is `google/gemma-4-12B-it` at revision
 `43c9d014b231474fa7212dbb48a762566c2b255d`. On the Tesla T4, CT2
 `int8_float16` scored 35.26 BLEU at 12.1 tokens/s on the 200-sentence
-English-to-Catalan benchmark.
+English-to-Catalan benchmark. The `e349df39` rerun reproduced 35.26 BLEU at
+11.9 tokens/s after reconverting the pinned source checkpoint.
 
 The partial RoPE converter now reorders Q/K before fusion, keeping the
 packed weights, scales, zero points, and normalization weights aligned.

@@ -5,7 +5,7 @@
 #   Translation results update gptqmodel_test_plan_results.html.
 #   Name restoring covers Qwen2, Qwen3 and Llama only.
 # The active environment needs a CUDA build of CTranslate2 (C++ library and Python package) and:
-#   pip install 'torch>=2.15' gptqmodel==7.15.0 'transformers>=5.26' accelerate sacrebleu
+#   python -m pip install -r gptqmodel_test/requirements-cuda.txt
 set -euo pipefail
 scripts=$(cd "$(dirname "$0")" && pwd)
 work=${1:?usage: run_gpu.sh WORK_DIR [HF_REPO]}

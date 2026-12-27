@@ -1,0 +1,5 @@
+torch>=2.15
+gptqmodel==7.15.0
+transformers==5.27.1
+accelerate
+sacrebleu

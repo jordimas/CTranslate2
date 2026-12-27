@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AWQ problems (CTranslate2)</title>
+<style>
+body { margin: 3rem auto; max-width: 62rem; padding: 0 1rem; font: 1rem/1.55 system-ui, sans-serif; color: #182338; }
+code { background: #edf2f7; padding: .1em .3em; font-size: .9em; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1 id="awq-problems-ctranslate2-master-at-0c906569">AWQ problems
+(CTranslate2, master at 0c906569)</h1>
+<p>Found by reading the code, then checked on 2026-12-22 on an AMD
+gfx1151 machine.</p>
+<ul>
+<li>Run: fresh CPU and HIP builds of master; tiny random Llama models
+packed with AutoAWQ 0.2.7.post3 <code>from_linear</code> and converted
+with <code>LlamaLoader</code>; a traced HIP build (temporary source copy
+that logs each AWQ dispatch and outputs zeros).</li>
+<li>Not run: <strong>no AWQ kernel was executed</strong> (no NVIDIA GPU
+or nvcc). MPS was not tried. Loading a real AutoAWQ checkpoint through
+Transformers was not tried.</li>
+</ul>
+<p>Background: AWQ is 4-bit, NVIDIA only (docs: compute capability &gt;=
+7.5), with <code>gemm</code> and <code>gemv</code> variants.</p>
+<h2 id="1-rocm-doc-describes-a-cpu-fallback-that-does-not-exist">1. ROCm
+doc describes a CPU fallback that does not exist</h2>
+<p>Confirmed by execution.</p>
+<ul>
+<li><code>docs/building_rocm_windows.md:285</code> says "AWQ models fall
+back to CPU execution".</li>
+<li>HIP build, <code>device="cuda"</code> or <code>"auto"</code>: the
+model loads, then the first generation fails with
+<code>AWQ unsupported with ROCm</code>
+(<code>src/layers/common.cc:417</code>).</li>
+<li><code>device="cpu"</code>, and a CPU-only build: loading fails with
+<code>Requested float16 compute type, but the target device or backend do not support efficient float16 computation</code>.
+AWQ forces FP16 (<code>src/models/model.cc</code>,
+<code>set_compute_type</code>) and CPU never reports FP16 support
+(<code>src/types.cc:122</code>), so <code>compute_type="float32"</code>
+fails the same way. The throwing CPU kernels
+(<code>src/ops/awq/*_cpu.cc</code>) are not reached.</li>
+<li>Fix: correct the doc to say AWQ is not supported on ROCm (or
+CPU).</li>
+</ul>
+<h2 id="2-gemv-fails-on-ordinary-group-size-64128-models">2. GEMV fails
+on ordinary group size 64/128 models</h2>
+<p>Confirmed by execution up to the kernel dispatch. More severe than
+first described.</p>
+<ul>
+<li>CTranslate2 does not read the model's
+<code>quantization_group_size</code>. It infers
+<code>IC / scale.dim(-1)</code>
+(<code>src/ops/awq/gemv_gpu.cu:446</code> and in
+<code>compute_gemv2</code>).</li>
+<li>AutoAWQ GEMV pads the scales width to a multiple of 8 (group 128) or
+16 (group 64). When <code>IC / group_size</code> is not such a multiple,
+the inferred size is wrong.</li>
+<li>Tiny model, group 128, <code>intermediate_size=1408</code>: scales
+width 16, inferred group 88 at <code>down_proj</code>. Traced dispatch:
+batch &lt;= 8 takes <code>compute_gemv</code>, batch 9 takes
+<code>compute_gemv2</code>.</li>
+<li><code>compute_gemv</code> has no <code>else</code>. Its real body,
+run on the host with stub kernels, launched nothing for group 88, raised
+nothing and left the output untouched. So the layer output is
+uninitialized memory.</li>
+<li><code>compute_gemv2</code> throws
+<code>Group size temporarily not supported.</code></li>
+<li>By the same arithmetic (not run), a GEMV group 128 model fails for
+Llama-2-7B <code>intermediate_size</code> 11008 (inferred 125) and
+Qwen2-7B <code>hidden_size</code> 3584 (inferred 112).
+<code>IC = 512</code> infers 64 and would run the group 64 kernel on
+group 128 data.</li>
+<li>An unsupported real group size (32) also reaches the same two paths.
+Neither the converter nor the loader rejects it.</li>
+<li>GEMM is not affected: its scales are not padded.</li>
+<li>Fix: pass the stored group size to the kernels (they already handle
+the padded layout for 64/128), and add the missing <code>else</code> /
+throw to <code>compute_gemv</code>. The <code>else</code> alone turns
+garbage into an error but leaves these models unusable.</li>
+</ul>
+<h2 id="3-no-awq-tests">3. No AWQ tests</h2>
+<p>Confirmed by code only (search).</p>
+<ul>
+<li>No AWQ test or AWQ model fixture in <code>tests</code> (C++),
+<code>python/tests</code>, <code>.github</code>, <code>tools</code>
+(including <code>release-check.sh</code> and
+<code>release-gates</code>). Searched for <code>awq</code>, the op class
+names, <code>qzeros</code> and <code>quantization_config</code>; the
+only hits for the last one are unrelated Drama3 tests.</li>
+<li>CI runners have no GPU (<code>.github/workflows/ci.yml</code>), so
+GPU kernels would not run there even with a test.</li>
+<li>Add coverage for both variants, group sizes 64 and 128, batches on
+both sides of the 8 boundary, and <code>IC / group_size</code> not a
+multiple of 8. This should come before any refactor of the
+near-duplicate AWQ kernels.</li>
+</ul>
+<h2 id="4-gemm-size-threshold-skips-the-awq-kernel">4. GEMM size
+threshold skips the AWQ kernel</h2>
+<p>Wrong. Removed as a problem.</p>
+<ul>
+<li>The traced build showed that decoder <code>Dense</code> inputs are
+always 3D <code>[batch, time, IC]</code>, in prefill and step decoding.
+So <code>input.dim(0) * input.dim(1) &gt;= 1024</code>
+(<code>src/layers/common.cc:421</code>) counts tokens, not batch x
+features.</li>
+<li>Step decoding with batch 1, 8 and 9 used the AWQ kernel. A
+1099-token prefill used dequantize + FP16 GEMM, as intended. AutoAWQ
+uses the same heuristic.</li>
+</ul>
+<h2 id="5-new-the-compute-capability--75-requirement-is-not-enforced">5.
+(New) The compute capability &gt;= 7.5 requirement is not enforced</h2>
+<p>Confirmed by code only; the behaviour on such a GPU is
+undetermined.</p>
+<ul>
+<li><code>src/ops/awq/gemm.cc:16</code> and <code>gemv.cc:17</code>
+throw under <code>__CUDA_ARCH__ &lt; 750</code>, but that macro is only
+defined in CUDA device compilation, never in these <code>.cc</code>
+files. The throw is dead code.</li>
+<li>Release wheels build <code>70-real</code>
+(<code>python/tools/prepare_build_environment_linux.sh</code>), and
+compute capability 7.0 (V100) passes the FP16 check. There the kernel
+bodies are only <code>assert(false)</code>, so expect either a device
+assert or a silent no-op.</li>
+<li>Fix: check the device compute capability at run time.</li>
+</ul>
+<h2 id="to-verify-on-nvidia">To verify on NVIDIA</h2>
+<p>Needs compute capability &gt;= 7.5, a <code>-DWITH_CUDA=ON</code>
+build and <code>autoawq</code>.</p>
+<ol type="1">
+<li>Make a tiny random <code>LlamaForCausalLM</code>
+(<code>hidden_size=1024</code>, 8 heads,
+<code>intermediate_size=1408</code>, FP16). Replace the seven attention
+and MLP linears with
+<code>WQLinear_GEMV.from_linear(linear, 4, 128, scales=..., zeros=...)</code>,
+set <code>config.quantization_config</code>
+(<code>quant_method="awq"</code>, <code>version="gemv"</code>) and
+convert.</li>
+<li><code>generate_batch</code> with 9 prompts: expect
+<code>Group size temporarily not supported.</code></li>
+<li>With 1 prompt: expect no error but wrong or unstable logits (compare
+<code>score_batch</code> with an <code>intermediate_size=2048</code>
+control against the dequantized FP16 model).</li>
+<li>For item 5, load any AWQ model on a V100 and generate.</li>
+</ol>
+<p>The scripts used here are in <code>/tmp/awqv.wlJ74F/scripts</code>
+(temporary; <code>make.py</code> builds the models of step 1 without a
+GPU).</p>
+</body>
+</html>

@@ -137,8 +137,8 @@ at `31c2ab60`, before the branch's eight-slice FP16 reduction change
 build options and translation settings for both AWQ runs.
 
 `translate.py` runs one engine per process. Run `results.py` after each
-evaluation. It writes `gptqmodel_test_plan_results.html` with separate CUDA and
-CPU tables, read from `results_cuda/` and `results_cpu/`. The CUDA table uses one
+evaluation. It writes `gptqmodel_test_plan_results.html` with separate CUDA, ROCm and
+CPU tables, read from `results_cuda/`, `results_rocm/` and `results_cpu/`. The CUDA table uses one
 row per model with BLEU and tokens per second for CT2 INT8, CT2 AWQ and master AWQ.
 The CT2 AWQ columns also show the percentage change relative to CT2 INT8 for
 each metric when both scores are available and the INT8 baseline is positive.
@@ -154,6 +154,10 @@ The CPU run uses the same models, sentences, prompt and decoding settings, with
 checkpoints with FP32 tensors and Transformers tensor names, and a CTranslate2
 build with oneDNN. Master has no CPU AWQ support, so there is no master baseline:
 `python gptqmodel_test/benchmark_cuda.py build/gptq-cpu --device cpu`.
+
+The ROCm run compares the same two formats on an AMD GPU with a `-DWITH_HIP=ON`
+build. AWQ checkpoints need FP16 tensors (`rename.py INPUT OUTPUT float16`):
+`python gptqmodel_test/benchmark_cuda.py build/gptq-rocm --device rocm`.
 
 ## Running on a CUDA machine
 

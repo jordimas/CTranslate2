@@ -1,4 +1,4 @@
-"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results_{cuda,cpu}/*/*.json. Usage: results.py"""
+"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results_{cuda,rocm,cpu}/*/*.json. Usage: results.py"""
 import html
 import json
 import sys
@@ -85,6 +85,7 @@ def sample_tables(device, precision):
 
 cuda_table, cuda_empty = translation_table(
     "cuda", [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq"), ("Master AWQ", "ct2-master-awq")])
+rocm_table, rocm_empty = translation_table("rocm", [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq")])
 cpu_table, cpu_empty = translation_table("cpu", [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq")])
 now = datetime.now(timezone.utc).strftime("%d %B %Y %H:%M UTC")
 (ROOT / "gptqmodel_test_plan_results.html").write_text(f"""<!doctype html>
@@ -104,13 +105,18 @@ th {{ background: #edf2f7; }}
 <body>
 <h1>GPTQModel test plan results</h1>
 <p>Last updated {now}. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
-<p>Both translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
+<p>All translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
 relative to INT8. A dash marks an unavailable result.</p>
 <h2>English to Catalan, CUDA</h2>
 {cuda_table}<p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16.</p>
-{cuda_empty}<h2>English to Catalan, CPU</h2>
+{cuda_empty}<h2>English to Catalan, ROCm</h2>
+{rocm_table}<p>AMD Radeon 8060S (gfx1151) integrated GPU. CT2 AWQ compiles the CUDA kernels with HIP: the NVIDIA tensor
+core instructions are replaced by plain multiply-accumulate loops, without AMD matrix instructions. AWQ uses the
+same quantized GEMM checkpoint as on CPU, with FP16 tensors. CT2 INT8 uses int8_float16. There is no master AWQ
+column because master does not support AWQ on ROCm.</p>
+{rocm_empty}<h2>English to Catalan, CPU</h2>
 {cpu_table}<p>16 threads on an AMD Ryzen AI MAX+ PRO 395. CT2 AWQ uses the experimental oneDNN CPU path of this
 branch, with FP32 embeddings and output head and a GEMM checkpoint whose tensor names were restored after
 GPTQModel renamed them. CT2 INT8 uses int8_float32 and quantizes the whole model. There is no master AWQ
@@ -119,7 +125,8 @@ column because master has no CPU AWQ support.</p>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 {family_tables()}<h2>Qwen3-0.6B sample translations</h2>
 <h3>CUDA</h3>
-{sample_tables("cuda", 16)}<h3>CPU</h3>
+{sample_tables("cuda", 16)}<h3>ROCm</h3>
+{sample_tables("rocm", 16)}<h3>CPU</h3>
 {sample_tables("cpu", 32)}<h2>Open questions</h2>
 <ul>
 <li>Can CTranslate2 share AWQ conversion across model families? <code>ModelLoader.set_linear</code> already copies packed weights, scales, and zero points. A shared path could also validate AWQ metadata, while model loaders would continue to map tensor names and handle fused projections.</li>

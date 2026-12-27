@@ -38,7 +38,8 @@ def benchmark(model_dir, master_lib_dir=None, device="cuda"):
     int8 = model_dir / "ct2-translation-int8"
     awq_path = model_dir / "converted-gemm.path"
     awq = Path(awq_path.read_text().strip()).resolve() if awq_path.is_file() else model_dir / "ct2-gemm"
-    env = dict(os.environ, DEVICE=device)
+    # The HIP build of CTranslate2 names its GPU device "cuda".
+    env = dict(os.environ, DEVICE="cuda" if device == "rocm" else device)
     engines = (("ct2-int8", int8), ("ct2-awq", awq))
     if master_lib_dir:
         libraries = [str(master_lib_dir)]
@@ -75,10 +76,10 @@ def main():
     parser.add_argument("work_dir", type=Path)
     parser.add_argument("repos", nargs="*", help="Defaults to all checkpoints in section A")
     parser.add_argument("--master-lib-dir", type=Path, help="Run the AWQ baseline with the CUDA library from master")
-    parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument("--device", choices=("cuda", "cpu", "rocm"), default="cuda")
     args = parser.parse_args()
-    if args.device == "cpu" and args.master_lib_dir:
-        parser.error("master has no CPU AWQ support")
+    if args.device != "cuda" and args.master_lib_dir:
+        parser.error("master has AWQ support on CUDA only")
     repos = args.repos or supported_repos()
     master_lib_dir = args.master_lib_dir.resolve() if args.master_lib_dir else None
     if master_lib_dir and not (master_lib_dir / "libctranslate2.so.4").is_file():

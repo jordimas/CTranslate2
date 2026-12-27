@@ -38,7 +38,7 @@ if [ "$repo" = Qwen/Qwen3-0.6B ]; then
   for pair in hf:source gptqmodel:awq-gemm; do
     engine=${pair%:*}
     DEVICE=cuda python "$scripts/translate.py" "$engine" "$src/${pair#*:}" "$src/source" "$output/$engine.json" || status=1
-    python "$scripts/results.py" cuda
+    python "$scripts/results.py"
   done
 fi
 exit "$status"

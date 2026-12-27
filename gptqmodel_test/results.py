@@ -1,4 +1,4 @@
-"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results/*.json. Usage: results.py [cuda]  (default: the CPU results)"""
+"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results_{cuda,cpu}/*/*.json. Usage: results.py"""
 import html
 import json
 import sys
@@ -7,18 +7,12 @@ from pathlib import Path
 
 from benchmark_cuda import supported_repos
 
-suffix = "_cuda" if sys.argv[1:] == ["cuda"] else ""
-root = Path(__file__).resolve().parent / ("results" + suffix)
-precision = 16 if suffix else 32
-engines = [("hf", f"Transformers, unquantized (FP{precision})"), ("gptqmodel", "GPTQModel AWQ"),
-           ("ct2-awq", "CT2 AWQ (converted from GPTQModel)"), ("ct2-int8", f"CT2 INT8 (int8_float{precision})")]
+ROOT = Path(__file__).resolve().parent
+engine_keys = ("hf", "gptqmodel", "ct2-awq", "ct2-int8", "ct2-master-awq")
+
 def read_results(directory):
-    keys = [e for e, _ in engines] + ["ct2-master-awq"]
-    return {e: json.loads(p.read_text()) for e in keys
+    return {e: json.loads(p.read_text()) for e in engine_keys
             if (p := directory / f"{e}.json").is_file()}
-
-
-results = read_results(root / "Qwen3-0.6B" if suffix else root)
 
 def row(cells, tag="td", winners=()):
     attributes = ' class="winner" title="Best value"'
@@ -37,31 +31,24 @@ def family_tables():
             continue
         cells = [[html.escape(c.strip()) for c in l.strip("|").split("|")]
                  for l in lines if l.startswith("|") and not l.startswith("|---")]
-        if suffix and "gemm CPU" in cells[0]:
-            cpu_column = cells[0].index("gemm CPU")
-            for values in cells:
-                del values[cpu_column]
         out += f"<h3>{html.escape(title)}</h3>\n<div style=\"overflow-x: auto\">\n<table>\n"
         out += row(cells[0], "th") + "".join(row(c) for c in cells[1:]) + "</table>\n</div>\n"
     return out
 
-empty_outputs = []
-if suffix:
-    table = row(["Model", "CT2 INT8 BLEU", "CT2 AWQ BLEU", "Master AWQ BLEU",
-                 "CT2 INT8 tokens/s", "CT2 AWQ tokens/s", "Master AWQ tokens/s"], "th")
+def translation_table(device, columns):
+    """One row per model; columns are (label, engine) pairs, INT8 first and AWQ second."""
+    table = row(["Model"] + [f"{label} BLEU" for label, _ in columns]
+                + [f"{label} tokens/s" for label, _ in columns], "th")
+    empty_outputs = ""
     for repo in supported_repos():
         model = repo.rsplit("/", 1)[-1]
-        model_results = read_results(root / model)
-        ct2_results = [model_results.get(engine)
-                       for engine in ("ct2-int8", "ct2-awq", "ct2-master-awq")]
-        labels = ("CT2 INT8", "CT2 AWQ", "master AWQ")
-        empty = [label for label, result in zip(labels, ct2_results)
+        model_results = read_results(ROOT / f"results_{device}" / model)
+        ct2_results = [model_results.get(engine) for _, engine in columns]
+        empty = [label for (label, _), result in zip(columns, ct2_results)
                  if result and result["hypotheses"] and not any(result["hypotheses"])]
         if empty:
-            empty_outputs.append(
-                f"<p>{html.escape(model)} produced empty decoded text for every sentence "
-                f"with {', '.join(empty)}.</p>\n"
-            )
+            empty_outputs += (f"<p>{html.escape(model)} produced empty decoded text for every sentence "
+                              f"with {', '.join(empty)}.</p>\n")
         metrics = [html.escape(model)]
         winners = []
         for field, decimals in (("bleu", 2), ("tokens_per_second", 1)):
@@ -70,40 +57,37 @@ if suffix:
                 best = max(value for _, value in values)
                 winners.extend(len(metrics) + i for i, value in values if value == best)
             cells = [f"{result[field]:.{decimals}f}" if result else "—" for result in ct2_results]
-            int8, awq, _ = ct2_results
+            int8, awq = ct2_results[:2]
             if int8 and awq and int8[field] > 0:
                 change = 100 * (awq[field] - int8[field]) / int8[field]
                 cells[1] += f' <small class="change">({change:+.1f}%)</small>'
             metrics.extend(cells)
         table += row(metrics, winners=winners)
-else:
-    table = row(["Engine", "BLEU", "Tokens/s", "Output tokens", "Time (s)"], "th")
-    for key, name in engines:
-        r = results.get(key)
-        table += row([name] + ([f"{r['bleu']:.2f}", f"{r['tokens_per_second']:.1f}", r["tokens"], f"{r['seconds']:.0f}"]
-                               if r else ["pending"] * 4))
-samples = ""
-if results:
+    return f"<table>\n{table}</table>\n", empty_outputs
+
+def sample_tables(device, precision):
+    engines = [("hf", f"Transformers, unquantized (FP{precision})"), ("gptqmodel", "GPTQModel AWQ"),
+               ("ct2-awq", "CT2 AWQ (converted from GPTQModel)"), ("ct2-int8", f"CT2 INT8 (int8_float{precision})")]
+    results = read_results(ROOT / f"results_{device}" / "Qwen3-0.6B")
+    if not results:
+        return "<p>No results yet.</p>\n"
     first = next(iter(results.values()))
+    samples = ""
     for i in range(5):
-        samples += f"<h3>Sentence {i + 1}</h3>\n<table>\n"
+        samples += f"<h4>Sentence {i + 1}</h4>\n<table>\n"
         samples += row(["English", html.escape(first["sources"][i])])
         samples += row(["Reference", html.escape(first["references"][i])])
         for key, name in engines:
             if key in results:
                 samples += row([name, html.escape(results[key]["hypotheses"][i])])
         samples += "</table>\n"
-translation_title = "English to Catalan, CUDA" if suffix else "English to Catalan, Qwen3-0.6B, CPU"
-sample_title = "Qwen3-0.6B sample translations" if suffix else "Sample translations"
-hardware = ("on a CUDA GPU" if suffix else
-            "16 threads on an AMD Ryzen AI MAX+ PRO 395. Another process was using about three cores of the machine")
-note = ("Both AWQ runs use the same GEMM checkpoint with FP16 activations. "
-        "CT2 INT8 uses int8_float16. Percentages in the CT2 AWQ columns are relative to INT8. "
-        "A dash marks an unavailable result." if suffix else
-        "CT2 AWQ uses the experimental oneDNN CPU path, with FP32 embeddings and output head and a checkpoint whose "
-        "tensor names were restored after GPTQModel renamed them. CT2 INT8 quantizes the whole model.")
+    return samples
+
+cuda_table, cuda_empty = translation_table(
+    "cuda", [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq"), ("Master AWQ", "ct2-master-awq")])
+cpu_table, cpu_empty = translation_table("cpu", [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq")])
 now = datetime.now(timezone.utc).strftime("%d %B %Y %H:%M UTC")
-(root.parent / "gptqmodel_test_plan_results.html").write_text(f"""<!doctype html>
+(ROOT / "gptqmodel_test_plan_results.html").write_text(f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -120,18 +104,23 @@ th {{ background: #edf2f7; }}
 <body>
 <h1>GPTQModel test plan results</h1>
 <p>Last updated {now}. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
-<h2>{translation_title}</h2>
-<p>First 200 sentences of FLORES-200 devtest, greedy decoding, at most 128 new tokens, one sentence at a time, {hardware}.
-BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
-tokens over total generation time, including prompt processing.</p>
-<table>
-{table}</table>
-<p>{note}</p>
-{''.join(empty_outputs)}<h2>Families supported by CT2 and GPTQModel</h2>
+<p>Both translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
+128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
+tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
+relative to INT8. A dash marks an unavailable result.</p>
+<h2>English to Catalan, CUDA</h2>
+{cuda_table}<p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16.</p>
+{cuda_empty}<h2>English to Catalan, CPU</h2>
+{cpu_table}<p>16 threads on an AMD Ryzen AI MAX+ PRO 395. CT2 AWQ uses the experimental oneDNN CPU path of this
+branch, with FP32 embeddings and output head and a GEMM checkpoint whose tensor names were restored after
+GPTQModel renamed them. CT2 INT8 uses int8_float32 and quantizes the whole model. There is no master AWQ
+column because master has no CPU AWQ support.</p>
+{cpu_empty}<h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
-{family_tables()}<h2>{sample_title}</h2>
-{samples or "<p>No results yet.</p>"}
-<h2>Open questions</h2>
+{family_tables()}<h2>Qwen3-0.6B sample translations</h2>
+<h3>CUDA</h3>
+{sample_tables("cuda", 16)}<h3>CPU</h3>
+{sample_tables("cpu", 32)}<h2>Open questions</h2>
 <ul>
 <li>Can CTranslate2 share AWQ conversion across model families? <code>ModelLoader.set_linear</code> already copies packed weights, scales, and zero points. A shared path could also validate AWQ metadata, while model loaders would continue to map tensor names and handle fused projections.</li>
 </ul>

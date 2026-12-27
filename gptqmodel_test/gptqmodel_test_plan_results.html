@@ -9,25 +9,26 @@ table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
 th, td { padding: .45rem .6rem; border-bottom: 1px solid #d7dfe9; text-align: left; vertical-align: top; }
 th { background: #edf2f7; }
 .winner { background: #dce6df; color: #193527; font-weight: 700; }
+.change { display: block; font-size: .83em; font-weight: 400; }
 </style>
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 27 December 2026 13:05 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 27 December 2026 13:39 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <h2>English to Catalan, CUDA</h2>
 <p>First 200 sentences of FLORES-200 devtest, greedy decoding, at most 128 new tokens, one sentence at a time, on a CUDA GPU.
 BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing.</p>
 <table>
 <tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>Master AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th><th>Master AWQ tokens/s</th></tr>
-<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.65</td><td>6.63</td><td>6.63</td><td>156.4</td><td class="winner" title="Best value">172.1</td><td>109.2</td></tr>
-<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">10.69</td><td>6.72</td><td>6.72</td><td>128.9</td><td class="winner" title="Best value">146.8</td><td>103.3</td></tr>
-<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.38</td><td>13.22</td><td>13.22</td><td>105.0</td><td class="winner" title="Best value">142.3</td><td>87.4</td></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.65</td><td>6.63 <small class="change">(-13.4%)</small></td><td>6.63</td><td>156.4</td><td class="winner" title="Best value">172.1 <small class="change">(+10.1%)</small></td><td>109.2</td></tr>
+<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">10.69</td><td>6.72 <small class="change">(-37.1%)</small></td><td>6.72</td><td>128.9</td><td class="winner" title="Best value">146.8 <small class="change">(+13.9%)</small></td><td>103.3</td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.38</td><td>13.22 <small class="change">(-1.2%)</small></td><td>13.22</td><td>105.0</td><td class="winner" title="Best value">142.3 <small class="change">(+35.5%)</small></td><td>87.4</td></tr>
 <tr><td>Phi-3-mini-4k-instruct</td><td>16.34</td><td>—</td><td>—</td><td>35.9</td><td>—</td><td>—</td></tr>
-<tr><td>gemma-3-1b-it</td><td>20.64</td><td>—</td><td>—</td><td>95.8</td><td>—</td><td>—</td></tr>
-<tr><td>gemma-4-E2B</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.64</td><td>18.72 <small class="change">(-9.3%)</small></td><td>18.72</td><td>98.3</td><td class="winner" title="Best value">115.4 <small class="change">(+17.4%)</small></td><td>70.9</td></tr>
+<tr><td>gemma-4-12B-it</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 </table>
-<p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16. A dash marks an unavailable result.</p>
+<p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16. Percentages in the CT2 AWQ columns are relative to INT8. A dash marks an unavailable result.</p>
 <h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 <h3>A. CT2 converts AWQ checkpoints (6 families)</h3>
@@ -38,8 +39,8 @@ tokens over total generation time, including prompt processing.</p>
 <tr><td>Qwen3</td><td>Qwen3QModel</td><td>yes</td><td>Qwen/Qwen3-0.6B</td><td>Passes with explicit GEMV loader</td><td>0.0002 / 0.0002</td><td>Shared GEMV loader</td></tr>
 <tr><td>Llama</td><td>LlamaQModel</td><td>yes</td><td>TinyLlama/TinyLlama-1.1B-Chat-v1.0</td><td>Passes with explicit GEMV loader</td><td>0.0001 / 8.7570</td><td>Shared GEMV loader and CUDA GEMV group-size handling</td></tr>
 <tr><td>Phi-3</td><td>Phi3QModel</td><td>yes</td><td>microsoft/Phi-3-mini-4k-instruct</td><td>Not run</td><td>Both quantizations failed with missing q_zeros</td><td>Awaiting a GPTQModel AWQ checkpoint</td></tr>
-<tr><td>Gemma 3</td><td>Gemma3ForConditionalGenerationGPTQ</td><td>yes</td><td>jordimas/gemma-3-1b-it</td><td>Not run</td><td>Both quantizations failed because the rotary call lacked layer_type</td><td>Awaiting a GPTQModel AWQ checkpoint</td></tr>
-<tr><td>Gemma 4</td><td>Gemma4ForConditionalGenerationGPTQ</td><td>yes</td><td>google/gemma-4-E2B</td><td>Not run</td><td>Both quantizations failed because the rotary call lacked layer_type</td><td>Support the E2B variant&#x27;s KV-shared layers</td></tr>
+<tr><td>Gemma 3</td><td>Gemma3QModel</td><td>yes</td><td>jordimas/gemma-3-1b-it</td><td>Not rerun on 7.15.0</td><td>GEMM translation completed on 7.15.0 with tensor names restored</td><td>Handle GPTQModel tensor names during conversion</td></tr>
+<tr><td>Gemma 4 (dense)</td><td>Gemma4UnifiedForConditionalGenerationGPTQ</td><td>yes</td><td>google/gemma-4-12B-it</td><td>Not run</td><td>Pending text-only INT8 and AWQ benchmarks</td><td>Pending AWQ verification</td></tr>
 </table>
 </div>
 <h3>B. CT2 does not convert AWQ checkpoints yet (22 families)</h3>

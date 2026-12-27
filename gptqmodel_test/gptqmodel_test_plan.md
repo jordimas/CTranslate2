@@ -22,12 +22,17 @@ The sections group them by whether the CT2 converter accepts AWQ checkpoints.
 | Qwen3 | Qwen3QModel | yes | Qwen/Qwen3-0.6B | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0002 / 0.0002 | Shared GEMV loader |
 | Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0001 / 8.7570 | Shared GEMV loader and CUDA GEMV group-size handling |
 | Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Not run | Both quantizations failed with missing q_zeros | Awaiting a GPTQModel AWQ checkpoint |
-| Gemma 3 | Gemma3ForConditionalGenerationGPTQ | yes | jordimas/gemma-3-1b-it | Not run | Not run | Both quantizations failed because the rotary call lacked layer_type | Awaiting a GPTQModel AWQ checkpoint |
-| Gemma 4 | Gemma4ForConditionalGenerationGPTQ | yes | google/gemma-4-E2B | Not run | Not run | Both quantizations failed because the rotary call lacked layer_type | Support the E2B variant's KV-shared layers |
+| Gemma 3 | Gemma3QModel | yes | jordimas/gemma-3-1b-it | Not run | Not rerun on 7.15.0 | GEMM translation completed on 7.15.0 with tensor names restored | Handle GPTQModel tensor names during conversion |
+| Gemma 4 (dense) | Gemma4UnifiedForConditionalGenerationGPTQ | yes | google/gemma-4-12B-it | Not run | Not run | Pending text-only INT8 and AWQ benchmarks | Pending AWQ verification |
 
 The shared GEMV loader issue affects the standard converter with GPTQModel
 7.10.0. The CUDA GEMV group-size issue affects checkpoints with padded scale
 rows, as observed for Qwen2 and Llama.
+
+The Gemma 4 benchmark targets the dense 12B Unified checkpoint used in the
+[CT2 conversion guide](../docs/guides/transformers.md#gemma-4-text-only).
+It has no KV-shared layers. The E2B diagnostic below applies to the earlier
+checkpoint choice.
 
 ## B. CT2 does not convert AWQ checkpoints yet (22 families)
 
@@ -136,6 +141,8 @@ evaluation and `results.py cuda` after each CUDA evaluation. Both commands write
 the same HTML file, `gptqmodel_test_plan_results.html`. The report identifies
 the device used for the displayed results. The CUDA translation table uses one
 row per model with BLEU and tokens per second for CT2 INT8, CT2 AWQ and master AWQ.
+The CT2 AWQ columns also show the percentage change relative to CT2 INT8 for
+each metric when both scores are available and the INT8 baseline is positive.
 
 With the source checkpoints and any converted AWQ GEMM checkpoints prepared in
 the work directory, run all six CT2 comparisons with
@@ -162,7 +169,7 @@ under `gptqmodel_test/results_cuda/`. The HTML report uses the fixed filename ab
 
 ### Tesla T4 compatibility run
 
-The CUDA results in section A use CTranslate2 4.9.5, GPTQModel 7.10.0,
+The initial CUDA results in section A use CTranslate2 4.9.5, GPTQModel 7.10.0,
 PyTorch 2.14.1+cu126 and Transformers 5.27.1. The installed NVIDIA 550.90.07
 driver could run the CUDA 12 build. The CUDA 13.2 compatibility library returned
 `CUDA_ERROR_SYSTEM_DRIVER_MISMATCH` with the test plan's pinned PyTorch release.
@@ -178,8 +185,8 @@ The GPTQModel translation reference used the Triton GEMM backend.
 The Gemma 3 test checkpoint uses the text-only `gemma3_text` configuration.
 
 The Gemma 4 E2B INT8 conversion stopped when CTranslate2 rejected the model's
-20 KV-shared layers. Phi-3 and Gemma 3 completed INT8 translation, with AWQ
-blocked during GPTQModel quantization.
+20 KV-shared layers. Phi-3 and Gemma 3 completed INT8 translation in the initial
+run, where AWQ stopped during GPTQModel quantization.
 
 An isolated check of the GPTQModel 7.15.0 rotary replay code matched Transformers
 5.27.1 for full and sliding attention on both Gemma checkpoints. End-to-end AWQ
@@ -193,6 +200,21 @@ Their packed scale tensors have padding. For example, Qwen2's attention input
 width is 896 and its packed scale rows have 8 entries for 7 groups. The current
 CUDA GEMV code divides the input width by the padded row width, giving 112
 for this checkpoint with group size 128.
+
+### Gemma rerun with GPTQModel 7.15.0
+
+The rerun used GPTQModel 7.15.0 and Transformers 5.27.1 with PyTorch 2.15.0+cpu.
+Checkpoint preparation used CUDA 12 BLAS through CuPy for linear accumulation
+and clipping dot products. Calibration used the same documentation text and
+AWQ GEMM settings. CTranslate2 ran inference on the same Tesla T4.
+
+Gemma 3 saved an AWQ GEMM checkpoint. Conversion as saved reported missing
+weights. Conversion after restoring Transformers tensor names reported only
+the expected missing `qzeros_format` markers. The translated models are in
+the CUDA results table. The Gemma 4 E2B INT8 rerun reproduced the KV-sharing
+conversion error. The 7.15.0 GEMM diagnostic completed the first decoder layer
+and entered the second. Quantization stopped there because the CT2 loader
+rejects this checkpoint's shared layers for both INT8 and AWQ.
 
 ## Pass criteria (proposed)
 

@@ -69,7 +69,12 @@ if suffix:
             if len(values) > 1:
                 best = max(value for _, value in values)
                 winners.extend(len(metrics) + i for i, value in values if value == best)
-            metrics.extend(f"{result[field]:.{decimals}f}" if result else "—" for result in ct2_results)
+            cells = [f"{result[field]:.{decimals}f}" if result else "—" for result in ct2_results]
+            int8, awq, _ = ct2_results
+            if int8 and awq and int8[field] > 0:
+                change = 100 * (awq[field] - int8[field]) / int8[field]
+                cells[1] += f' <small class="change">({change:+.1f}%)</small>'
+            metrics.extend(cells)
         table += row(metrics, winners=winners)
 else:
     table = row(["Engine", "BLEU", "Tokens/s", "Output tokens", "Time (s)"], "th")
@@ -93,7 +98,8 @@ sample_title = "Qwen3-0.6B sample translations" if suffix else "Sample translati
 hardware = ("on a CUDA GPU" if suffix else
             "16 threads on an AMD Ryzen AI MAX+ PRO 395. Another process was using about three cores of the machine")
 note = ("Both AWQ runs use the same GEMM checkpoint with FP16 activations. "
-        "CT2 INT8 uses int8_float16. A dash marks an unavailable result." if suffix else
+        "CT2 INT8 uses int8_float16. Percentages in the CT2 AWQ columns are relative to INT8. "
+        "A dash marks an unavailable result." if suffix else
         "CT2 AWQ uses the experimental oneDNN CPU path, with FP32 embeddings and output head and a checkpoint whose "
         "tensor names were restored after GPTQModel renamed them. CT2 INT8 quantizes the whole model.")
 now = datetime.now(timezone.utc).strftime("%d %B %Y %H:%M UTC")
@@ -108,6 +114,7 @@ table {{ width: 100%; border-collapse: collapse; margin: 1rem 0; }}
 th, td {{ padding: .45rem .6rem; border-bottom: 1px solid #d7dfe9; text-align: left; vertical-align: top; }}
 th {{ background: #edf2f7; }}
 .winner {{ background: #dce6df; color: #193527; font-weight: 700; }}
+.change {{ display: block; font-size: .83em; font-weight: 400; }}
 </style>
 </head>
 <body>

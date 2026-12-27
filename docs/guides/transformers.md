@@ -234,7 +234,8 @@ print(tok.convert_tokens_to_string(res[0].sequences[0]))
 [Gemma 4](https://ai.google.dev/gemma/docs/gemma4) is Google's next generation of lightweight open-weight models, featuring a hybrid attention architecture with interleaved global and sliding-window attention layers.
 
 ```{note}
-Only the 31B and 12B dense models are currently supported. The MoE variants (E2B, E4B) are not supported.
+Text inference is supported for the 12B Unified and 31B dense checkpoints. The
+converter rejects KV sharing in the E2B and E4B checkpoints.
 ```
 
 Gemma 4 models come in two flavors: instruction tuned (it) models and pre-trained models.

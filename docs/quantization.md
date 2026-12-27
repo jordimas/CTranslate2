@@ -190,59 +190,29 @@ BF16.
 **Supported on:**
 
 * NVIDIA GPU with Compute Capability >= 7.5
+* AMD GPU with ROCm
 
-CTranslate2 selects FP16 compute for AWQ models. Quantized weights and zero
-points are packed into `int32` tensors, and the CUDA kernels use FP16 scales.
+AWQ quantization is only supported on CUDA and ROCm.
+
+Currently, CTranslate2 only supports the GEMM and GEMV kernels for AWQ quantization.
 
 #### Checkpoint compatibility
 
-Use 4-bit AWQ GEMM checkpoints from [GPTQModel](https://github.com/ModelCloud/GPTQModel/wiki/AWQ).
+Use a 4-bit AWQ GEMM checkpoint.
 In `config.json`, look for `"quant_method": "awq"`, `"bits": 4`, and
 `"format": "gemm"` (or the legacy `"version": "gemm"`) under
 `quantization_config`. The converter also reads legacy GEMM and GEMV AWQ
 checkpoints. Packed GPTQ and `compressed-tensors` require a different importer.
 
+AWQ conversion is available for the Gemma 3, Gemma 4, Llama, Mistral, Phi-3,
+Qwen2 and Qwen3 model families.
+
 #### Quantizing your own model
 
-Install GPTQModel in an environment with compatible CUDA-enabled PyTorch
-and CTranslate2. If you already have an AWQ checkpoint, skip to
-[Converting and running](#converting-and-running).
-
-```bash
-python -m pip install gptqmodel transformers
-```
-
-Put one representative calibration sample per line in `calibration.txt`.
-Set `source` to a Transformers model ID or local checkpoint directory.
-
-```python
-from pathlib import Path
-
-import gptqmodel
-import torch
-from gptqmodel import GPTQModel
-from gptqmodel.quantization import AWQConfig, FORMAT
-from gptqmodel.utils.backend import BACKEND
-from transformers import AutoTokenizer
-
-source = "Qwen/Qwen2.5-0.5B-Instruct"
-output = "my-model-awq"
-lines = Path("calibration.txt").read_text(encoding="utf-8").splitlines()
-calibration = [line.strip() for line in lines if line.strip()]
-
-config = AWQConfig(bits=4, group_size=128, sym=False, format=FORMAT.GEMM)
-model = GPTQModel.load(source, quantize_config=config, dtype=torch.float16)
-calibration_config = getattr(gptqmodel, "CalibrationConfig", None)
-if calibration_config is None:
-    model.quantize(calibration, batch_size=1, backend=BACKEND.AWQ_TORCH)
-else:
-    model.quantize(
-        calibration_config(dataset=calibration, batch_size=1),
-        backend=BACKEND.AWQ_TORCH,
-    )
-model.save(output)
-AutoTokenizer.from_pretrained(source).save_pretrained(output)
-```
+Follow [GPTQModel’s AWQ tutorial](https://github.com/ModelCloud/GPTQModel/wiki/AWQ#quantize-and-save)
+to quantize and save your model. Use the example’s 4-bit GEMM format with
+a group size of 128. Replace `my-model-awq` below with the directory where
+you saved the checkpoint and tokenizer.
 
 #### Converting and running
 
@@ -254,7 +224,7 @@ ct2-transformers-converter --model my-model-awq --output_dir ct2_model \
     --copy_files tokenizer.json tokenizer_config.json
 ```
 
-Run inference on CUDA with the copied tokenizer:
+Run inference on CUDA or ROCm with the copied tokenizer. Both backends use `device="cuda"`.
 
 ```python
 import ctranslate2

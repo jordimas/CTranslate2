@@ -1,5 +1,8 @@
 #include "cuda/utils.h"
 #include "dequantize.cuh"
+#ifdef CT2_USE_HIP
+#include "gemm_hip.cuh"
+#endif
 #include <ctranslate2/ops/awq/gemm.h>
 
 namespace ctranslate2 {
@@ -19,8 +22,10 @@ namespace ctranslate2 {
       int blockIdx_y = blockIdx.x % ((M + 16 - 1) / 16 * j_factors1);
       int blockIdx_z = blockIdx.x / ((M + 16 - 1) / 16 * j_factors1);
 
+#ifndef CT2_USE_HIP
       half A_shared_warp[8];
       half B_shared_warp[32];
+#endif
       for (int j_0_4_init = 0; j_0_4_init < 4; ++j_0_4_init) {
         for (int i = 0; i < 8; ++i) {
           C_warp[(j_0_4_init * 8) + i] = 0.0;
@@ -131,28 +136,7 @@ namespace ctranslate2 {
         __syncthreads();
 
 #ifdef CT2_USE_HIP
-        // C[m][n] += A[m][k] * B[k][n] for this thread's part of the m16n128 tile.
-        {
-          const int g = threadIdx.x / 4;
-          const int t = threadIdx.x % 4;
-          const int n_base = threadIdx.y * 64 + 2 * t;
-          for (int k = 0; k < 32; ++k) {
-            const float a0 = __half2float(A_shared[g * 40 + k]);
-            const float a1 = __half2float(A_shared[(g + 8) * 40 + k]);
-            const half* b = B_shared + k * (128 + 8) + n_base;
-            for (int chunk = 0; chunk < 4; ++chunk) {
-              for (int h = 0; h < 2; ++h) {
-                const float b0 = __half2float(b[chunk * 16 + h * 8]);
-                const float b1 = __half2float(b[chunk * 16 + h * 8 + 1]);
-                float* c = C_warp + chunk * 8 + h * 4;
-                c[0] += a0 * b0;
-                c[1] += a0 * b1;
-                c[2] += a1 * b0;
-                c[3] += a1 * b1;
-              }
-            }
-          }
-        }
+        awq_mma<128>(A_shared, B_shared, C_warp);
 #else
         for (int k_0_1 = 0; k_0_1 < 2; ++k_0_1) {
           {
@@ -276,8 +260,10 @@ namespace ctranslate2 {
       int blockIdx_y = blockIdx.x % ((M + 16 - 1) / 16 * j_factors1);
       int blockIdx_z = blockIdx.x / ((M + 16 - 1) / 16 * j_factors1);
 
+#ifndef CT2_USE_HIP
       half A_shared_warp[8];
       half B_shared_warp[16];
+#endif
       for (int j_0_4_init = 0; j_0_4_init < 2; ++j_0_4_init) {
         for (int i = 0; i < 8; ++i) {
           C_warp[(j_0_4_init * 8) + i] = 0.0;
@@ -388,28 +374,7 @@ namespace ctranslate2 {
         __syncthreads();
 
 #ifdef CT2_USE_HIP
-        // C[m][n] += A[m][k] * B[k][n] for this thread's part of the m16n64 tile.
-        {
-          const int g = threadIdx.x / 4;
-          const int t = threadIdx.x % 4;
-          const int n_base = threadIdx.y * 32 + 2 * t;
-          for (int k = 0; k < 32; ++k) {
-            const float a0 = __half2float(A_shared[g * 40 + k]);
-            const float a1 = __half2float(A_shared[(g + 8) * 40 + k]);
-            const half* b = B_shared + k * (64 + 8) + n_base;
-            for (int chunk = 0; chunk < 2; ++chunk) {
-              for (int h = 0; h < 2; ++h) {
-                const float b0 = __half2float(b[chunk * 16 + h * 8]);
-                const float b1 = __half2float(b[chunk * 16 + h * 8 + 1]);
-                float* c = C_warp + chunk * 8 + h * 4;
-                c[0] += a0 * b0;
-                c[1] += a0 * b1;
-                c[2] += a1 * b0;
-                c[3] += a1 * b1;
-              }
-            }
-          }
-        }
+        awq_mma<64>(A_shared, B_shared, C_warp);
 #else
         for (int k_0_1 = 0; k_0_1 < 2; ++k_0_1)
         {

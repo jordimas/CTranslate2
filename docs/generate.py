@@ -172,7 +172,7 @@ def document_module(module, module_path, module_map, output_dir):
 
 
 output_dir = sys.argv[1]
-os.makedirs(output_dir, exist_ok=True)
+os.makedirs(output_dir)
 module_map = get_module_map(ctranslate2, "ctranslate2")
 module_paths = document_module(ctranslate2, "ctranslate2", module_map, output_dir)
 

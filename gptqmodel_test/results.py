@@ -14,6 +14,20 @@ results = {e: json.loads(p.read_text()) for e, _ in engines if (p := root / f"{e
 def row(cells, tag="td"):
     return "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>\n"
 
+def family_tables():
+    """Render the family tables of the test plan (sections "A." and "B.") as HTML."""
+    plan = (Path(__file__).resolve().parent / "gptqmodel_test_plan.md").read_text()
+    out = ""
+    for section in plan.split("\n## ")[1:]:
+        title, *lines = section.split("\n")
+        if not title.startswith(("A. ", "B. ")):
+            continue
+        cells = [[html.escape(c.strip()) for c in l.strip("|").split("|")]
+                 for l in lines if l.startswith("|") and not l.startswith("|---")]
+        out += f"<h3>{html.escape(title)}</h3>\n<div style=\"overflow-x: auto\">\n<table>\n"
+        out += row(cells[0], "th") + "".join(row(c) for c in cells[1:]) + "</table>\n</div>\n"
+    return out
+
 rows = ""
 for key, name in engines:
     r = results.get(key)
@@ -59,7 +73,8 @@ tokens over total generation time, including prompt processing.</p>
 <table>
 {row(["Engine", "BLEU", "Tokens/s", "Output tokens", "Time (s)"], "th")}{rows}</table>
 <p>{note}</p>
-<h2>Sample translations</h2>
+<h2>Families supported by CT2 and GPTQModel</h2>
+{family_tables()}<h2>Sample translations</h2>
 {samples or "<p>No results yet.</p>"}
 </body>
 </html>

@@ -13,6 +13,7 @@ import ctranslate2
 
 source, awq_dir, ct2_dir, device = sys.argv[1:5]
 torch.set_num_threads(16)
+torch_dtype = torch.float16 if device == "cuda" else torch.float32
 prompts = [
     "The train leaves at eight. Please bring your ticket and",
     "Explain how a heat pump heats a home in winter. A heat pump",
@@ -29,8 +30,8 @@ def torch_logprobs(model):
         return [torch.log_softmax(model(input_ids=torch.tensor([ids], device=device)).logits[0].float(), -1).cpu()
                 for ids in batch]
 
-reference = torch_logprobs(GPTQModel.load(awq_dir, device=device, dtype=torch.float32).model.eval())
-dense = torch_logprobs(AutoModelForCausalLM.from_pretrained(source, dtype=torch.float32).to(device).eval())
+reference = torch_logprobs(GPTQModel.load(awq_dir, device=device, dtype=torch_dtype).model.eval())
+dense = torch_logprobs(AutoModelForCausalLM.from_pretrained(source, dtype=torch_dtype).to(device).eval())
 
 engine = ctranslate2.Generator(ct2_dir, device=device,
                                compute_type="float32" if device == "cpu" else "float16")

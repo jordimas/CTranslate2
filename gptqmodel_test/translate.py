@@ -1,7 +1,9 @@
 """English to Catalan on the first 200 FLORES-200 devtest sentences, one engine per process.
 Usage: translate.py {hf,gptqmodel,ct2-awq,ct2-int8} MODEL_DIR TOKENIZER_DIR OUTPUT.json
+Set DEVICE=cuda to run on a GPU (default: cpu).
 """
 import json
+import os
 import sys
 from pathlib import Path
 from time import perf_counter
@@ -13,6 +15,8 @@ if engine == "gptqmodel":
     from gptqmodel import GPTQModel
 from transformers import AutoTokenizer
 
+device = os.environ.get("DEVICE", "cpu")
+torch_dtype = torch.float16 if device == "cuda" else torch.float32
 torch.set_num_threads(16)
 data = Path(__file__).resolve().parent / "flores200"
 sources = (data / "eng_Latn.devtest").read_text().splitlines()[:200]
@@ -30,8 +34,11 @@ def encode(sentence):
 
 if engine.startswith("ct2"):
     import ctranslate2
-    compute_type = "float32" if engine == "ct2-awq" else "int8_float32"
-    generator = ctranslate2.Generator(model_dir, device="cpu", compute_type=compute_type,
+    if device == "cuda":
+        compute_type = "float16" if engine == "ct2-awq" else "int8_float16"
+    else:
+        compute_type = "float32" if engine == "ct2-awq" else "int8_float32"
+    generator = ctranslate2.Generator(model_dir, device=device, compute_type=compute_type,
                                       inter_threads=1, intra_threads=16)
 
     def generate(ids):
@@ -41,14 +48,14 @@ if engine.startswith("ct2"):
         return result[0].sequences_ids[0]
 else:
     if engine == "gptqmodel":
-        model = GPTQModel.load(model_dir, device="cpu", dtype=torch.float32).model
+        model = GPTQModel.load(model_dir, device=device, dtype=torch_dtype).model
     else:
         from transformers import AutoModelForCausalLM
-        model = AutoModelForCausalLM.from_pretrained(model_dir, dtype=torch.float32)
+        model = AutoModelForCausalLM.from_pretrained(model_dir, dtype=torch_dtype).to(device)
     model.eval()
 
     def generate(ids):
-        inputs = torch.tensor([ids])
+        inputs = torch.tensor([ids], device=device)
         with torch.inference_mode():
             out = model.generate(input_ids=inputs, attention_mask=torch.ones_like(inputs),
                                  do_sample=False, num_beams=1, max_new_tokens=128,

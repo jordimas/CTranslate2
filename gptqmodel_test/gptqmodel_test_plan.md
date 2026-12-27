@@ -14,8 +14,8 @@ where the tensor renaming seen with Qwen2 comes from, so treat it as a risk.
 | Family | GPTQModel class | Own code | Test model | gemm CPU | gemv convert | CUDA gemm / gemv |
 |---|---|---|---|---|---|---|
 | Qwen2 | Qwen2QModel | yes | Qwen/Qwen2.5-0.5B-Instruct | Fails as saved; passes with names restored | Passes with names restored | Not run |
-| Qwen3 | Qwen3QModel | yes | Qwen/Qwen3-0.6B | Running | Not run | Not run |
-| Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Not run | Not run | Not run |
+| Qwen3 | Qwen3QModel | yes | Qwen/Qwen3-0.6B | Fails as saved; passes with names restored | Not run | Not run |
+| Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Not run | Not run |
 | Mistral | LlamaQModel | yes | To choose | Not run | Not run | Not run |
 | Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Not run | Not run |
 | Gemma 3 | Gemma3ForConditionalGenerationGPTQ | yes | jordimas/gemma-3-1b-it | Not run | Not run | Not run |
@@ -82,11 +82,26 @@ AWQ, CT2 AWQ and CT2 INT8. The data is copied to `gptqmodel_test/flores200/`.
 `translate.py` runs one engine per process and `results.py` rewrites
 `gptqmodel_test_plan_results.html`. Run `results.py` after each evaluation.
 
+## Running on a CUDA machine
+
+Nothing has been run on CUDA yet. Build CTranslate2 with `WITH_CUDA=ON`, install
+the Python package, then run from the repository root:
+
+```bash
+pip install 'torch>=2.15' gptqmodel==7.15.0 'transformers>=5.26' accelerate sacrebleu
+gptqmodel_test/run_gpu.sh /path/to/work                                     # Qwen3-0.6B, with translation
+gptqmodel_test/run_gpu.sh /path/to/work Qwen/Qwen2.5-0.5B-Instruct
+gptqmodel_test/run_gpu.sh /path/to/work TinyLlama/TinyLlama-1.1B-Chat-v1.0
+```
+
+It checks `gemm` and `gemv`. Translation results go to
+`gptqmodel_test/results_cuda/` and `gptqmodel_test_plan_results_cuda.html`.
+
 ## Pass criteria (proposed)
 
 - The checkpoint converts as saved, with no missing weights other than `qzeros_format`.
 - CPU: KL against GPTQModel with emulated INT8 activations is at most 0.05 nats/token
-  (Qwen2.5 measured 0.012 on 79 tokens).
+  (measured: Qwen2.5 0.012 and Qwen3 0.011 on 79 tokens, TinyLlama 0.009 on 98).
 - CUDA: KL against GPTQModel on the same checkpoint is at most 0.05 nats/token.
 
 ## Known problems

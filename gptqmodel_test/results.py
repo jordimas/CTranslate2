@@ -1,10 +1,12 @@
-"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results/*.json. Run from the repository root."""
+"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results/*.json. Usage: results.py [cuda]  (default: the CPU results)"""
 import html
 import json
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-root = Path(__file__).resolve().parent / "results"
+suffix = "_cuda" if sys.argv[1:] == ["cuda"] else ""
+root = Path(__file__).resolve().parent / ("results" + suffix)
 engines = [("hf", "Transformers, unquantized (FP32)"), ("gptqmodel", "GPTQModel AWQ"),
            ("ct2-awq", "CT2 AWQ (converted from GPTQModel)"), ("ct2-int8", "CT2 INT8 (int8_float32)")]
 results = {e: json.loads(p.read_text()) for e, _ in engines if (p := root / f"{e}.json").exists()}
@@ -28,8 +30,14 @@ if results:
             if key in results:
                 samples += row([name, html.escape(results[key]["hypotheses"][i])])
         samples += "</table>\n"
+device = "CUDA" if suffix else "CPU"
+hardware = ("on a CUDA GPU" if suffix else
+            "16 threads on an AMD Ryzen AI MAX+ PRO 395. Another process was using about three cores of the machine")
+note = ("CT2 AWQ uses FP16 and a checkpoint with restored tensor names. CT2 INT8 uses int8_float16." if suffix else
+        "CT2 AWQ uses the experimental oneDNN CPU path, with FP32 embeddings and output head and a checkpoint whose "
+        "tensor names were restored after GPTQModel renamed them. CT2 INT8 quantizes the whole model.")
 now = datetime.now(timezone.utc).strftime("%d %B %Y %H:%M UTC")
-(root.parent / "gptqmodel_test_plan_results.html").write_text(f"""<!doctype html>
+(root.parent / f"gptqmodel_test_plan_results{suffix}.html").write_text(f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -44,14 +52,13 @@ th {{ background: #edf2f7; }}
 <body>
 <h1>GPTQModel test plan results</h1>
 <p>Last updated {now}. Plan: <code>gptqmodel_test_plan.md</code>.</p>
-<h2>English to Catalan, Qwen3-0.6B, CPU</h2>
-<p>First 200 sentences of FLORES-200 devtest, greedy decoding, at most 128 new tokens, one sentence at a time,
-16 threads on an AMD Ryzen AI MAX+ PRO 395. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
+<h2>English to Catalan, Qwen3-0.6B, {device}</h2>
+<p>First 200 sentences of FLORES-200 devtest, greedy decoding, at most 128 new tokens, one sentence at a time, {hardware}.
+BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing.</p>
 <table>
 {row(["Engine", "BLEU", "Tokens/s", "Output tokens", "Time (s)"], "th")}{rows}</table>
-<p>CT2 AWQ uses the experimental oneDNN CPU path, with FP32 embeddings and output head and a checkpoint whose
-tensor names were restored after GPTQModel renamed them. CT2 INT8 quantizes the whole model.</p>
+<p>{note}</p>
 <h2>Sample translations</h2>
 {samples or "<p>No results yet.</p>"}
 </body>

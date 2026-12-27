@@ -9,7 +9,12 @@ registered there, not that AWQ quantization of it has been tested.
 "Own code" means GPTQModel ships its own implementation of the family. This is
 where the tensor renaming seen with Qwen2 comes from, so treat it as a risk.
 
-## Families where CT2 converts AWQ checkpoints
+## Scope
+
+All 29 families that both CT2 converts and GPTQModel registers. They are split by
+whether the CT2 converter accepts AWQ checkpoints for them today.
+
+## A. CT2 converts AWQ checkpoints (7 families)
 
 | Family | GPTQModel class | Own code | Test model | gemm CPU | gemv convert | CUDA gemm / gemv |
 |---|---|---|---|---|---|---|
@@ -21,18 +26,51 @@ where the tensor renaming seen with Qwen2 comes from, so treat it as a risk.
 | Gemma 3 | Gemma3ForConditionalGenerationGPTQ | yes | jordimas/gemma-3-1b-it | Not run | Not run | Not run |
 | Gemma 4 | Gemma4ForConditionalGenerationGPTQ | yes | To choose | Not run | Not run | Not run |
 
-## Families CT2 converts, but not from AWQ checkpoints
+## B. CT2 does not convert AWQ checkpoints yet (22 families)
 
-These are out of scope until the converter accepts AWQ for them.
+The first test is that conversion of a GPTQModel AWQ checkpoint stops with a
+clear error. Writing a model without its weights, or ignoring the quantization,
+is a failure. Where AWQ support is wanted, add it to the converter and then run
+the same tests as in A.
 
-| In GPTQModel | Families |
-|---|---|
-| Yes | BART, Marian, MBART, Pegasus, OPT, GPTBigCode, GPT-2, GPT-J, CodeGen, GPT-NeoX, Whisper, BLOOM, MPT, Gemma, Gemma 2, Qwen3.5 (CT2 rejects pre-quantized checkpoints), Phi, Falcon, BERT, XLM-RoBERTa, RoBERTa, CamemBERT |
-| No | M2M100, Wav2Vec2, Wav2Vec2-BERT, T5, mT5, UMT5, MixFormerSequential, RW, DistilBERT, T5Gemma, T5Gemma 2 |
+| Family | GPTQModel class | Own code | Test model | Result |
+|---|---|---|---|---|
+| BART | BartQModel | yes | facebook/bart-base | Not run |
+| Marian | MarianQModel | no | Helsinki-NLP/opus-mt-en-ca | Not run |
+| MBART | MBartQModel | no | To choose | Not run |
+| Pegasus | PegasusQModel | no | To choose | Not run |
+| OPT | OptQModel | yes | facebook/opt-125m | Not run |
+| GPTBigCode | GptBigCodeQModel | yes | bigcode/tiny_starcoder_py | Not run |
+| GPT-2 | GPT2QModel | yes | openai-community/gpt2 | Not run |
+| GPT-J | GptJQModel | yes | To choose | Not run |
+| CodeGen | CodeGenQModel | yes | Salesforce/codegen-350M-mono | Not run |
+| GPT-NeoX | GPTNeoXQModel | yes | EleutherAI/pythia-160m | Not run |
+| Whisper | WhisperDecoderQModel | yes | openai/whisper-tiny | Not run |
+| BLOOM | BloomQModel | yes | bigscience/bloom-560m | Not run |
+| MPT | MptQModel | yes | To choose | Not run |
+| Gemma | LlamaQModel | yes | To choose | Not run |
+| Gemma 2 | Gemma2QModel | yes | To choose | Not run |
+| Qwen3.5 | Qwen3_5QModel | yes | To choose | Not run |
+| Phi | PhiQModel | yes | microsoft/phi-2 | Not run |
+| Falcon | FalconQModel | yes | To choose | Not run |
+| BERT | BertDecoderQModel | no | To choose | Not run |
+| XLM-RoBERTa | XLMRobertaDecoderQModel | no | To choose | Not run |
+| RoBERTa | RobertaDecoderQModel | yes | To choose | Not run |
+| CamemBERT | CamembertDecoderQModel | no | To choose | Not run |
+
+Notes:
+
+- Test model names not yet run are unverified: check that they exist, their size
+  and access requirements, and that the layer sizes work with group size 128.
+- GPTQModel's BERT, XLM-RoBERTa, RoBERTa and CamemBERT classes are decoder
+  variants, while CT2 converts these families as encoders. They may not apply.
+- CT2 families that GPTQModel does not register are out of scope: M2M100,
+  Wav2Vec2, Wav2Vec2-BERT, T5, mT5, UMT5, MixFormerSequential, RW, DistilBERT,
+  T5Gemma and T5Gemma 2.
 
 ## Conversion pipeline
 
-Every test model above is quantized to AWQ with GPTQModel and then converted to
+Every test model in A and B is quantized to AWQ with GPTQModel and then converted to
 CT2, once as `gemm` and once as `gemv`. Run from the repository root:
 
 ```bash

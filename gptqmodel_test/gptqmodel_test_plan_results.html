@@ -14,7 +14,7 @@ th { background: #edf2f7; }
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 27 December 2026 20:25 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 27 December 2026 20:31 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <p>All translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
@@ -41,23 +41,9 @@ relative to INT8. A dash marks an unavailable result.</p>
 <tr><td>gemma-4-12B-it</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 </table>
 <p>AMD Radeon 8060S (gfx1151) integrated GPU. CT2 AWQ compiles the CUDA kernels with HIP: the NVIDIA tensor
-core instructions are replaced by plain multiply-accumulate loops, without AMD matrix instructions. AWQ uses the
-same quantized GEMM checkpoint as on CPU, with FP16 tensors. CT2 INT8 uses int8_float16. There is no master AWQ
+core instructions are replaced by plain multiply-accumulate loops, without AMD matrix instructions. AWQ uses a
+quantized GEMM checkpoint with FP16 tensors. CT2 INT8 uses int8_float16. There is no master AWQ
 column because master does not support AWQ on ROCm.</p>
-<h2>English to Catalan, CPU</h2>
-<table>
-<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th></tr>
-<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.94</td><td>5.72 <small class="change">(-27.9%)</small></td><td class="winner" title="Best value">96.7</td><td>48.4 <small class="change">(-49.9%)</small></td></tr>
-<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">9.92</td><td>7.47 <small class="change">(-24.7%)</small></td><td class="winner" title="Best value">57.9</td><td>43.2 <small class="change">(-25.4%)</small></td></tr>
-<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.94</td><td>12.34 <small class="change">(-11.5%)</small></td><td class="winner" title="Best value">37.0</td><td>35.7 <small class="change">(-3.4%)</small></td></tr>
-<tr><td>Phi-3-mini-4k-instruct</td><td>16.30</td><td>—</td><td>11.7</td><td>—</td></tr>
-<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.38</td><td>18.25 <small class="change">(-10.4%)</small></td><td class="winner" title="Best value">44.4</td><td>27.7 <small class="change">(-37.5%)</small></td></tr>
-<tr><td>gemma-4-12B-it</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-</table>
-<p>16 threads on an AMD Ryzen AI MAX+ PRO 395. CT2 AWQ used the experimental oneDNN CPU path,
-now available on <code>feat/awq-cpu</code>, with FP32 embeddings and output head and a GEMM checkpoint whose
-tensor names were restored after GPTQModel renamed them. CT2 INT8 uses int8_float32 and quantizes the whole model. There is no master AWQ
-column because master has no CPU AWQ support.</p>
 <h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 <h3>A. CT2 converts AWQ checkpoints (6 families)</h3>
@@ -182,52 +168,6 @@ column because master has no CPU AWQ support.</p>
 <tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Diansus aclarà, &quot;Això és això que fa ara. Aquesta no fa nòu. Aquesta he lluitat i em senti emails a l&#x27;any més i recepi aquesta resposta. Per ara, això és cert.&quot;</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Danius ha dit: &quot;Això és això que fa ara. He lluitat i emisat emails a l&#x27;únic collaborador de d&#x27;entre nous i he receu respostes molt amables. Per aquest moment, això és tot això que fa.&quot;</td></tr>
-</table>
-<h3>CPU</h3>
-<h4>Sentence 1</h4>
-<table>
-<tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
-<tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
-<tr><td>Transformers, unquantized (FP32)</td><td>&quot;Esmentem 4 mesos de mice que són no diabetics que són anteriors a ser diabetics,&quot; ha dit.</td></tr>
-<tr><td>GPTQModel AWQ</td><td>Aquestes mice, de 4 mesos, que no són diabetics, que eran diabetics, responden.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Esmentem 4-milèns de mice que són non-diabetics que són antes diabetics,&quot; aclarà.</td></tr>
-<tr><td>CT2 INT8 (int8_float32)</td><td>&quot;Esmentem 4-ènims que són no-diabetics que són anteriors a ser diabetics.&quot;</td></tr>
-</table>
-<h4>Sentence 2</h4>
-<table>
-<tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
-<tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
-<tr><td>Transformers, unquantized (FP32)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i director de la divisió clínica i científica de l&#x27;Associació Canadiana de Diabetisme, ha avisat que la investigació és still en seu etat.</td></tr>
-<tr><td>GPTQModel AWQ</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia, i.e. the Canadian Diabetes Association, cautioned that the research is still in its early days.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia, and chair of the clinical and scientific division of the Canadian Diabetes Association, cautioned that the research is still in its early days.</td></tr>
-<tr><td>CT2 INT8 (int8_float32)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i director de la divisió clínica i científica de l&#x27;Associació Canadiana de Diabetisme, ha avisat que la investigació és a l&#x27;etapa inicial.</td></tr>
-</table>
-<h4>Sentence 3</h4>
-<table>
-<tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
-<tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
-<tr><td>Transformers, unquantized (FP32)</td><td>Aquesta és la traducció del teu lliurat: &quot;Com aquestes experts, és skepticisme sobre si la diabetes podria ser curada, notant que aquestes resultats no tenen relevància a aquestes persones que ja tenen diabetes Type 1.&quot;</td></tr>
-<tr><td>GPTQModel AWQ</td><td>He es skepticat per aquesta diabetes, notificant que aquestes resultats no són relevant per a aquesta diabetes.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>He es skepticat sobre si la diabetes poda curar, notant que aquestes resultats no tenen relevància a aquestes persones que ja tenin diabetes Type 1.</td></tr>
-<tr><td>CT2 INT8 (int8_float32)</td><td>Sí, com altra experta, es sceptic per a si la diabetes podria ser curada, notant que aquestes resultats no tenen relevència a aquestes persones que ja tenen diabetes tip 1.</td></tr>
-</table>
-<h4>Sentence 4</h4>
-<table>
-<tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
-<tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
-<tr><td>Transformers, unquantized (FP32)</td><td>Sara Danius, senadora del comité Nobel per la literatura, a la Acadèmia de Sverige, publicà en un programa de radio a Sveriges Radio, el comité, que no poteu contactar directament Bob Dylan per això, ha abandonat aquesta cerca.</td></tr>
-<tr><td>GPTQModel AWQ</td><td>Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicà en un programa de radio a Sveriges Radio, el 1 de domàn, el comitament, a la qual no podia afrontar Bob Dylan directament per obtenir el Nobel Prize en Literatura, va abandonar aquest seu esforç.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicà en un programa de radio a Sveriges Radio, el 1er de mes, el comitament, a causa de no poder contactar Bob Dylan directament per a l&#x27;annexament del 2016 Nobel Prize en Literatura, va abandonat aquest seu esdeu.</td></tr>
-<tr><td>CT2 INT8 (int8_float32)</td><td>Sara Danius, senadora del comité Nobel per la literatura, a la Acadèmia Sueña, publicà en un programa de radio a Sveriges Radio, el comité, que no pote afrontar directament Bob Dylan per a obtenir el Premi Nobel per la literatura 2016, ha abandonat aquestes esforços.</td></tr>
-</table>
-<h4>Sentence 5</h4>
-<table>
-<tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
-<tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
-<tr><td>Transformers, unquantized (FP32)</td><td>Danius ha dit: &quot;Això és això que fa ara. He lluitat i emis emails a l&#x27;únic collaborador de dins i he receu respostes molt amables.&quot;</td></tr>
-<tr><td>GPTQModel AWQ</td><td>Diansus aclarà, &quot;Aixi no fa cap. Aquesta temps que he lluitat i em aclarà emails a l&#x27;any més cercan i he receu res agradable.&quot;</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Diansus aclarà, &quot;Això és, no fa cap. Aquesta temps, he lluitat per això. He lluitat amb el seu collaborador més cercan i he receu una resposta molt amena. Això és, això és tot.&quot;</td></tr>
-<tr><td>CT2 INT8 (int8_float32)</td><td>Danius ha dit: &quot;Això és això que fa ara. He lluitat a lluitar amb aquesta persona. He lluitat amb aquesta persona i he receu una resposta molt amable. Per aquest moment, això és tot això que fa.&quot;</td></tr>
 </table>
 <h2>Open questions</h2>
 <ul>

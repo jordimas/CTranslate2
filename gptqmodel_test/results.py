@@ -68,7 +68,7 @@ def translation_table(device, columns):
 def sample_tables(device, precision):
     engines = [("hf", f"Transformers, unquantized (FP{precision})"), ("gptqmodel", "GPTQModel AWQ"),
                ("ct2-awq", "CT2 AWQ (converted from GPTQModel)"), ("ct2-int8", f"CT2 INT8 (int8_float{precision})")]
-    results = read_results(ROOT / f"results_{device}" / "Qwen3-0.6B")
+    results = read_results(ROOT / f"results_{device}" / "gemma-3-1b-it")
     if not results:
         return "<p>No results yet.</p>\n"
     first = next(iter(results.values()))
@@ -101,7 +101,7 @@ def benchmarks(archived=False):
         elif archived:
             sections.append("<p>The AMD Radeon 8060S (gfx1151) ran HIP kernels with a 4-bit AWQ GEMM checkpoint and FP16 activations and int8_float16 for CT2 INT8. "
                             "The master revision used for comparison lacked ROCm AWQ support.</p>")
-        sections.append("<h4>Qwen3-0.6B sample translations</h4>\n" + sample_tables(directory, 16))
+        sections.append("<h4>Gemma 3 1B sample translations</h4>\n" + sample_tables(directory, 16))
     if not sections:
         return ""
     heading = ('<h2 id="old-reference">Old reference</h2>' if archived

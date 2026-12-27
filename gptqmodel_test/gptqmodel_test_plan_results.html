@@ -14,7 +14,7 @@ th { background: #edf2f7; }
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 27 December 2026 21:44 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 27 December 2026 21:48 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <p>All translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
@@ -31,41 +31,41 @@ relative to INT8. A dash marks an unavailable result.</p>
 <tr><td>gemma-4-12B-it</td><td>35.26</td><td>—</td><td>—</td><td>11.9</td><td>—</td><td>—</td></tr>
 </table>
 
-<h4>Qwen3-0.6B sample translations</h4>
+<h4>Gemma 3 1B sample translations</h4>
 <h5>Sentence 1</h5>
 <table>
 <tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
 <tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Quan es de 4 mesos, mice que no han diabès que usavien a ser diabétics,&quot; ha dit.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>&quot;Esmentem 4 mesos de mice que són no diabetics que són anteriors a ser diabetics,&quot; aclarà.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Tenim ara 4 mesos de mamuts que no són diabetès, que abans eren diabetès. va afegir.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Tenim ara 4 mesos de rats que no són diabetics, que van ser diabetics abans.</td></tr>
 </table>
 <h5>Sentence 2</h5>
 <table>
 <tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
 <tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor de medic en Dalhousie University, Halifax, Nova Scotia, i comandant del divisió de medicina i ciència de l&#x27;An Académica Canadian, ha rebut que la investigació és a la seu moment.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i director de la divisió clínica i científica de l&#x27;Associació Canadiana de Diabetologia, ha avisat que la investigació és still en seu etat d&#x27;aparència.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>El Dr. Ehud Ur, professor de medicina al Universitat de Dalhousie a Halifax, i president del departament de la divisió clínica i científica de la Associació Canadenca de Diabeles, advertiu que la investigació encara està en els seus primers estats.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina al Dalhousie University a Halifax, i com a líder de la divisió clínica i científica de la Associació canadenca de la diabetis, ha advertit que la investigació encara està en les seves primeres etapes.</td></tr>
 </table>
 <h5>Sentence 3</h5>
 <table>
 <tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
 <tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>He s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclar</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Aquesta és una resposta que respondi solament la traducció del text.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>És com algunes altres experts, és skeptic sobre si la diabeti pot ser curat, ja que aquests resultats no són pertinxuts per als que ja tenen diabeti tipus 1.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Com a algunes altres experts, és skeptic sobre si la diabeti pot ser curat, i nota que aquests resultats no tenen importància per a les persones que ja tenen diabeti tipus 1.</td></tr>
 </table>
 <h5>Sentence 4</h5>
 <table>
 <tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
 <tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Sara Danius, jefe de la comunitat Nobel per la literatura, a la Acadèmia de Sverige, ha publicat a la radio Sveriges Radio, el comitat, que no pote afrontar Bob Dylan directament per a l&#x27;any 2016, i ha abandonat aquesta intent.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Sara Danius, senadora del comitè Nobel per la literatura al Academy de Sverige, publicà en un programa de radio en Sverige el 1 de març, el comitè, que no pò retenir la solució directa d&#x27;Bob Dylan per a la reunió Nobel 2016 en literatura, ha abandonat els seus esforços.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>La Dónia di Lliamb, secretària permanent de la Comissió Nobel de Literatura de la Acadèmia Sueca, va anunciar publicament durant un programa de radio a la emissió de Sveriges Radio, en Sweden, la comissió, sense poder comunicar directament amb Bob Dylan sobre el premi Nobel de Literatura del 2016, havia abandonat els seus esforços per contactar-lo.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>La dill, Sara Danius, secretari permanent de la Nobel comitè per la literatura al Departament de l&#x27;Escola Sueca, va anunciar publicament durant un programa de ràdio a Sveriges Radio, en què la comitè, sense poder contactar directament amb Bob Dylan sobre el premi Nobel de la literatura del 2016, havia abandonat les seves esforços.</td></tr>
 </table>
 <h5>Sentence 5</h5>
 <table>
 <tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
 <tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dusius ha dit: &quot;Aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, a</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Danius ha dit: &quot;Així ara no fa més que fer-ho. He lluitat i emis emails a l&#x27;únic collaborador de l&#x27;any i he receu resents respostes.&quot;</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Danius va dir: &quot;Ara, no farem res. He&#x27;s trucat i ha enviat correus a el seu col·laborador més proper. Ilic, per ara, és certament suficient.&quot;</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Danyus va dir, &quot;Ara no som ni res. He&#x27;ve trucat i ha enviat correus a el seu veu més proper a i ha rebut respostes molt amables. Per ara, és certament suficient.&quot;</td></tr>
 </table>
 
 <h2>Families supported by CT2 and GPTQModel</h2>
@@ -127,51 +127,41 @@ relative to INT8. A dash marks an unavailable result.</p>
 </table>
 
 <p>Both AWQ runs used the same GEMM checkpoint with FP16 activations. CT2 INT8 used int8_float16.</p>
-<h4>Qwen3-0.6B sample translations</h4>
+<h4>Gemma 3 1B sample translations</h4>
 <h5>Sentence 1</h5>
 <table>
 <tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
 <tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
-<tr><td>Transformers, unquantized (FP16)</td><td>&quot;Esmentem 4 mesos de mice que són no diabetics que són anteriors a ser diabetics,&quot; ha dit.</td></tr>
-<tr><td>GPTQModel AWQ</td><td>&quot;Quan es de 4 mesos, mice que no han diabès que usavien a ser diabétics,&quot; ha dit.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Quan es de 4 mesos, mice que no han diabès que usavien a ser diabétics,&quot; ha dit.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>&quot;Esmentem 4 mesos de mice que són no diabetics que són anteriors a ser diabetics,&quot; aclarà.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Tenim ara 4 mesos de mamuts que no són diabetès, que abans eren diabetès. va afegir.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Tenim ara 4 mesos de rats que no són diabetics, que van ser diabetics abans.</td></tr>
 </table>
 <h5>Sentence 2</h5>
 <table>
 <tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
 <tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
-<tr><td>Transformers, unquantized (FP16)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i director de la divisió clínica i científica de l&#x27;Associació Canadiana de Diabetisme, ha avisat que la investigació és still en seu etat.</td></tr>
-<tr><td>GPTQModel AWQ</td><td>Dr. Ehud Ur, professor de medic en Dalhousie University, Halifax, Nova Scotia, i comandant del divisió de clínica i científica de l&#x27;An Académica de Diabès Canada, ha rebut que la investigació és a la seu moment.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor de medic en Dalhousie University, Halifax, Nova Scotia, i comandant del divisió de medicina i ciència de l&#x27;An Académica Canadian, ha rebut que la investigació és a la seu moment.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i director de la divisió clínica i científica de l&#x27;Associació Canadiana de Diabetologia, ha avisat que la investigació és still en seu etat d&#x27;aparència.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>El Dr. Ehud Ur, professor de medicina al Universitat de Dalhousie a Halifax, i president del departament de la divisió clínica i científica de la Associació Canadenca de Diabeles, advertiu que la investigació encara està en els seus primers estats.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina al Dalhousie University a Halifax, i com a líder de la divisió clínica i científica de la Associació canadenca de la diabetis, ha advertit que la investigació encara està en les seves primeres etapes.</td></tr>
 </table>
 <h5>Sentence 3</h5>
 <table>
 <tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
 <tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
-<tr><td>Transformers, unquantized (FP16)</td><td>Aquesta és la traducció del teu lliurat: &quot;Com aquestes experts, és skepticisme sobre si la diabetes podria ser curada, notant que aquestes resultats no tenen relevància a aquestes persones que ja tenen diabetes Type 1.&quot;</td></tr>
-<tr><td>GPTQModel AWQ</td><td>He s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclar</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>He s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclar</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Aquesta és una resposta que respondi solament la traducció del text.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>És com algunes altres experts, és skeptic sobre si la diabeti pot ser curat, ja que aquests resultats no són pertinxuts per als que ja tenen diabeti tipus 1.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Com a algunes altres experts, és skeptic sobre si la diabeti pot ser curat, i nota que aquests resultats no tenen importància per a les persones que ja tenen diabeti tipus 1.</td></tr>
 </table>
 <h5>Sentence 4</h5>
 <table>
 <tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
 <tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
-<tr><td>Transformers, unquantized (FP16)</td><td>Sara Danius, senadora del comité Nobel per la literatura, a la Acadèmia de Sverige, publicà en un programa de radio a Sveriges Radio, el comité, que no poteu contactar directament Bob Dylan per això, ha abandonat aquesta cerca.</td></tr>
-<tr><td>GPTQModel AWQ</td><td>Sara Danius, jefe de la comunitat Nobel per la literatura, a la Acadèmia de Sverige, ha publicat a la radio Sveriges Radio, el comitat, que no pote afrontar Bob Dylan directament per a l&#x27;any 2016, i ha abandonat aquesta intent.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Sara Danius, jefe de la comunitat Nobel per la literatura, a la Acadèmia de Sverige, ha publicat a la radio Sveriges Radio, el comitat, que no pote afrontar Bob Dylan directament per a l&#x27;any 2016, i ha abandonat aquesta intent.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Sara Danius, senadora del comitè Nobel per la literatura al Academy de Sverige, publicà en un programa de radio en Sverige el 1 de març, el comitè, que no pò retenir la solució directa d&#x27;Bob Dylan per a la reunió Nobel 2016 en literatura, ha abandonat els seus esforços.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>La Dónia di Lliamb, secretària permanent de la Comissió Nobel de Literatura de la Acadèmia Sueca, va anunciar publicament durant un programa de radio a la emissió de Sveriges Radio, en Sweden, la comissió, sense poder comunicar directament amb Bob Dylan sobre el premi Nobel de Literatura del 2016, havia abandonat els seus esforços per contactar-lo.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>La dill, Sara Danius, secretari permanent de la Nobel comitè per la literatura al Departament de l&#x27;Escola Sueca, va anunciar publicament durant un programa de ràdio a Sveriges Radio, en què la comitè, sense poder contactar directament amb Bob Dylan sobre el premi Nobel de la literatura del 2016, havia abandonat les seves esforços.</td></tr>
 </table>
 <h5>Sentence 5</h5>
 <table>
 <tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
 <tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
-<tr><td>Transformers, unquantized (FP16)</td><td>Danius ha dit: &quot;Això és això que fa ara. He lluitat i emis emails a l&#x27;únic collaborador de dins i he receu respostes molt amables.&quot;</td></tr>
-<tr><td>GPTQModel AWQ</td><td>Dusius ha dit: &quot;Aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, a</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dusius ha dit: &quot;Aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, a</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Danius ha dit: &quot;Així ara no fa més que fer-ho. He lluitat i emis emails a l&#x27;únic collaborador de l&#x27;any i he receu resents respostes.&quot;</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Danius va dir: &quot;Ara, no farem res. He&#x27;s trucat i ha enviat correus a el seu col·laborador més proper. Ilic, per ara, és certament suficient.&quot;</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Danyus va dir, &quot;Ara no som ni res. He&#x27;ve trucat i ha enviat correus a el seu veu més proper a i ha rebut respostes molt amables. Per ara, és certament suficient.&quot;</td></tr>
 </table>
 
 <h3>English to Catalan, ROCm</h3>
@@ -186,41 +176,41 @@ relative to INT8. A dash marks an unavailable result.</p>
 </table>
 
 <p>The AMD Radeon 8060S (gfx1151) ran HIP kernels with a 4-bit AWQ GEMM checkpoint and FP16 activations and int8_float16 for CT2 INT8. The master revision used for comparison lacked ROCm AWQ support.</p>
-<h4>Qwen3-0.6B sample translations</h4>
+<h4>Gemma 3 1B sample translations</h4>
 <h5>Sentence 1</h5>
 <table>
 <tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
 <tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Aquestes mice, de 4 mesos, que no són diabetics, que eran diabetics, responden.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>&quot;Es tenim 4 mesos de mice que són no diabetics que usaven a ser diabetics,&quot; ha dit.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>“Tenim agora 4 mesos de mamuts que no són diabetes que usaven a ser diabetes.”</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Avem rats de quatre mesos que no són diabetici, que van ser diabetis.</td></tr>
 </table>
 <h5>Sentence 2</h5>
 <table>
 <tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
 <tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia, i.e. the Canadian Diabetes Association, warned that the research is still in its early days.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i president del divisió clínica i científica de l&#x27;Associació Canadiana de Diabetologia, ha advertit que la investigació és still en seu estat d&#x27;initiatx.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor de medicina al Dalhousie University a Halifax, Nova Escócia i líder de la divisió clínica i científica de la Associació Canònia per a la Diànea, advertia que la investigació encara està en les seves primers etapes.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>El Dr. Ehud Ur, professor de medicina al Dalhousie University a Halifax, Nova Escócia i càrrega de la divisió clínica i científica de la Fundació Canònia de la Diabeta, va advertir que la investigació encara està en els seus primers passos.</td></tr>
 </table>
 <h5>Sentence 3</h5>
 <table>
 <tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
 <tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>He es skepticat per aquesta diabetes, notificant que aquestes resultats no són relevant per a aquesta diabetes.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Aquesta es la traducció del teu llatí: &quot;Com això, com això, és skepticisme en aquesta persona, que no pot ser curada, i que aquestes resultats no tenen relevància a aquestes persones que ja tenen diabetes Type 1.&quot;</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Com que algunes altres experts, està skepticitzat sobre si la diabetia pot ser curada, ja que aquestes descobertes no són pertinents per als que ja tenen diabetis tipus 1.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>És com que alguns altres experts, és skeptic sobre si la diabetis pot ser curada, recordant que aquests resultats no tenen importància per a les persones que ja tenen diabetis tipus 1.</td></tr>
 </table>
 <h5>Sentence 4</h5>
 <table>
 <tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
 <tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicà en un programa de radio a Sveriges Radio, a la Monday, el comitè, a la que no pote a Bob Dylan, per a la reunió del 2016, a la pròfeta del Nobel Prize en Literatura, a abandonar aquesta missió.</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Sara Danius, senadora del comité Nobel per la literatura, publicà en un programa de radio en Sveriges Radio, el 1er de març, el comitè, que no poteu contactar directament Bob Dylan per a ganar el Nobel de literatura 2016, ha abandonat els seus esforços per a contactar-lo.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>A la nit, Sara Danius, secretària permanent de la Comissió Nobel de Literatura de la Acadèmia Sueca, va anunciar publicament durant un programa de ràdio a la emissió de Sveriges Radio, en Sweden, la comissió, sense poder contactar directament amb Bob Dylan sobre el premi Nobel de Literatura del 2016, havia abandonat les seves esforços per contactar-lo.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>D’abans l’Dijous, Sara Danius, secretari permanent de la Comissió Nobel de Literatura de la Acadèmia Sueca, va anunciar publicament durant un programa de ràdio a Sveriges Radio, a la Suèdra, la comissió, sense poder contactar directament amb Bob Dylan sobre la victòria del Premi Nobel de Literatura del 2016, havia abandonat les seves esforços per contactar-lo.</td></tr>
 </table>
 <h5>Sentence 5</h5>
 <table>
 <tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
 <tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
-<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Diansus aclarà, &quot;Això és això que fa ara. Aquesta no fa nòu. Aquesta he lluitat i em senti emails a l&#x27;any més i recepi aquesta resposta. Per ara, això és cert.&quot;</td></tr>
-<tr><td>CT2 INT8 (int8_float16)</td><td>Danius ha dit: &quot;Això és això que fa ara. He lluitat i emisat emails a l&#x27;únic collaborador de d&#x27;entre nous i he receu respostes molt amables. Per aquest moment, això és tot això que fa.&quot;</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Danius va dir: &quot;Ara, no estem fent res. He&#x27;t he trucat i l&#x27;he enviat a el seu col·laborador més proper i he rebut res molt amable. Per ara, és certament suficient.&quot;</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Danyus va dir, &quot;Ara no estem fent res. He&#x27;ve trucat i l&#x27;have enviat correus a el seu col·laborador més proper i&#x27;v rebou i res gens.&quot;</td></tr>
 </table>
 
 </body>

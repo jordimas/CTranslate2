@@ -27,7 +27,7 @@ def run(args, log, env=None):
     return result.returncode == 0
 
 
-def benchmark(model_dir):
+def benchmark(model_dir, master_lib_dir=None):
     source = model_dir / "source"
     if not (source / "config.json").is_file():
         print(f"{model_dir.name}: source checkpoint unavailable", flush=True)
@@ -38,8 +38,16 @@ def benchmark(model_dir):
     int8 = model_dir / "ct2-translation-int8"
     awq_path = model_dir / "converted-gemm.path"
     awq = Path(awq_path.read_text().strip()).resolve() if awq_path.is_file() else model_dir / "ct2-gemm"
+    env = dict(os.environ, DEVICE="cuda")
+    engines = (("ct2-int8", int8), ("ct2-awq", awq))
+    if master_lib_dir:
+        libraries = [str(master_lib_dir)]
+        if env.get("LD_LIBRARY_PATH"):
+            libraries.append(env["LD_LIBRARY_PATH"])
+        env["LD_LIBRARY_PATH"] = os.pathsep.join(libraries)
+        engines = (("ct2-master-awq", awq),)
     success = True
-    for engine, checkpoint in (("ct2-int8", int8), ("ct2-awq", awq)):
+    for engine, checkpoint in engines:
         destination = output / f"{engine}.json"
         if destination.is_file():
             continue
@@ -55,7 +63,7 @@ def benchmark(model_dir):
             success = False
             continue
         args = [sys.executable, ROOT / "translate.py", engine, checkpoint, source, destination]
-        if run(args, model_dir / f"translation-{engine}.log", env=dict(os.environ, DEVICE="cuda")):
+        if run(args, model_dir / f"translation-{engine}.log", env=env):
             subprocess.run([sys.executable, ROOT / "results.py", "cuda"], check=True)
         else:
             success = False
@@ -66,9 +74,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work_dir", type=Path)
     parser.add_argument("repos", nargs="*", help="Defaults to all checkpoints in section A")
+    parser.add_argument("--master-lib-dir", type=Path, help="Run the AWQ baseline with the CUDA library from master")
     args = parser.parse_args()
     repos = args.repos or supported_repos()
-    results = [benchmark(args.work_dir.resolve() / repo.rsplit("/", 1)[-1]) for repo in repos]
+    master_lib_dir = args.master_lib_dir.resolve() if args.master_lib_dir else None
+    if master_lib_dir and not (master_lib_dir / "libctranslate2.so.4").is_file():
+        parser.error(f"No CTranslate2 library in {master_lib_dir}")
+    results = [benchmark(args.work_dir.resolve() / repo.rsplit("/", 1)[-1], master_lib_dir)
+               for repo in repos]
     return 0 if all(results) else 1
 
 

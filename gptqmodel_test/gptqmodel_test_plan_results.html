@@ -8,26 +8,27 @@ body { margin: 3rem auto; max-width: 62rem; padding: 0 1rem; font: 1rem/1.55 sys
 table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
 th, td { padding: .45rem .6rem; border-bottom: 1px solid #d7dfe9; text-align: left; vertical-align: top; }
 th { background: #edf2f7; }
+.winner { background: #dce6df; color: #193527; font-weight: 700; }
 </style>
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 27 December 2026 10:16 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 27 December 2026 10:25 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <h2>English to Catalan, CUDA</h2>
 <p>First 200 sentences of FLORES-200 devtest, greedy decoding, at most 128 new tokens, one sentence at a time, on a CUDA GPU.
 BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing.</p>
 <table>
-<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th></tr>
-<tr><td>Qwen2.5-0.5B-Instruct</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-<tr><td>Qwen3-0.6B</td><td>10.69</td><td>6.72</td><td>128.9</td><td>146.8</td></tr>
-<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-<tr><td>mistral-1b</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-<tr><td>Phi-3-mini-4k-instruct</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-<tr><td>gemma-3-1b-it</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-<tr><td>gemma-4-E2B</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>Master AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th><th>Master AWQ tokens/s</th></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.65</td><td>6.63</td><td>—</td><td>156.4</td><td class="winner" title="Best value">172.1</td><td>—</td></tr>
+<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">10.69</td><td>6.72</td><td>—</td><td>128.9</td><td class="winner" title="Best value">146.8</td><td>—</td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.38</td><td>13.22</td><td>—</td><td>105.0</td><td class="winner" title="Best value">142.3</td><td>—</td></tr>
+<tr><td>mistral-1b</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>Phi-3-mini-4k-instruct</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>gemma-3-1b-it</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+<tr><td>gemma-4-E2B</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 </table>
-<p>CT2 AWQ uses FP16 activations. CT2 INT8 uses int8_float16. A dash marks an unavailable result.</p>
+<p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16. A dash marks an unavailable result.</p>
 <h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 <h3>A. CT2 converts AWQ checkpoints (7 families)</h3>

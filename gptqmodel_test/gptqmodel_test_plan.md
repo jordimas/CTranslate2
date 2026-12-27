@@ -127,15 +127,22 @@ Run CT2 INT8 even if the corresponding AWQ checkpoint is unavailable. The data
 is in `gptqmodel_test/flores200/`. Retain the unquantized Transformers and
 GPTQModel AWQ runs for Qwen3-0.6B as references.
 
+Run a third CT2 comparison with the CUDA library built from `origin/master`
+at `31c2ab60`, before the branch's eight-slice FP16 reduction change
+(`ceab3091`). Use the same converted AWQ GEMM checkpoint, CUDA architecture,
+build options and translation settings for both AWQ runs.
+
 `translate.py` runs one engine per process. Run `results.py` after each CPU
 evaluation and `results.py cuda` after each CUDA evaluation. Both commands write
 the same HTML file, `gptqmodel_test_plan_results.html`. The report identifies
 the device used for the displayed results. The CUDA translation table uses one
-row per model with BLEU and tokens per second for CT2 INT8 and CT2 AWQ.
+row per model with BLEU and tokens per second for CT2 INT8, CT2 AWQ and master AWQ.
 
 With the source checkpoints and any converted AWQ GEMM checkpoints prepared in
 the work directory, run all seven CT2 comparisons with
 `python gptqmodel_test/benchmark_cuda.py build/gptq-e2e`.
+To measure the master AWQ baseline, run the same command and add
+`--master-lib-dir /path/to/master/install/lib`.
 
 ## Running on a CUDA machine
 

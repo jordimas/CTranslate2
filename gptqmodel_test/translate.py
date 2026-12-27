@@ -1,5 +1,5 @@
 """English to Catalan on the first 200 FLORES-200 devtest sentences, one engine per process.
-Usage: translate.py {hf,gptqmodel,ct2-awq,ct2-int8} MODEL_DIR TOKENIZER_DIR OUTPUT.json
+Usage: translate.py {hf,gptqmodel,ct2-awq,ct2-int8,ct2-master-awq} MODEL_DIR TOKENIZER_DIR OUTPUT.json
 Set DEVICE=cuda to run on a GPU (default: cpu).
 """
 import json
@@ -44,10 +44,11 @@ def encode(sentence):
 
 if engine.startswith("ct2"):
     import ctranslate2
+    awq = engine in ("ct2-awq", "ct2-master-awq")
     if device == "cuda":
-        compute_type = "float16" if engine == "ct2-awq" else "int8_float16"
+        compute_type = "float16" if awq else "int8_float16"
     else:
-        compute_type = "float32" if engine == "ct2-awq" else "int8_float32"
+        compute_type = "float32" if awq else "int8_float32"
     generator = ctranslate2.Generator(model_dir, device=device, compute_type=compute_type,
                                       inter_threads=1, intra_threads=16)
 

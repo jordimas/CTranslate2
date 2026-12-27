@@ -25,6 +25,7 @@ namespace ctranslate2 {
     GatedDeltaNetAttention::GatedDeltaNetAttention(const models::Model& model, const std::string& scope)
       : _layer_norm(model, scope + "/layer_norm")
       , _in_proj(model, scope + "/in_proj")
+      , _gate_proj(build_optional_layer<Dense>(model, scope + "/gate_proj"))
       , _out_proj(model, scope + "/out_proj", nullptr, true)
       , _key_heads(model.get_attribute<int32_t>(scope + "/num_key_heads"))
       , _value_heads(model.get_attribute<int32_t>(scope + "/num_value_heads"))
@@ -38,8 +39,11 @@ namespace ctranslate2 {
       , _dt_bias(float_param(model, scope + "/dt_bias"))
       , _norm_gamma(float_param(model, scope + "/norm/gamma"))
       , _l2_gamma(Shape{_key_dim}, 1.f / std::sqrt(static_cast<float>(_key_dim)), model.device()) {
+      const dim_t gate_width = 2 * _value_heads;
+      const dim_t in_width = _conv_channels + _value_heads * _value_dim;
       if (_key_heads <= 0 || _key_dim <= 0 || _value_heads % _key_heads != 0
-          || _in_proj.output_size() != _conv_channels + _value_heads * _value_dim + 2 * _value_heads
+          || _in_proj.output_size() != in_width + (_gate_proj ? 0 : gate_width)
+          || (_gate_proj && _gate_proj->output_size() != gate_width)
           || _conv_kernel.dim(0) != _conv_channels || _norm_gamma.size() != _value_dim
           || _dt_bias.size() != _value_heads || _neg_exp_a_log.size() != _value_heads)
         throw std::invalid_argument("Inconsistent linear attention dimensions in " + scope);
@@ -77,8 +81,17 @@ namespace ctranslate2 {
 
       StorageView qkv(DataType::FLOAT32, device), z(DataType::FLOAT32, device);
       StorageView b(DataType::FLOAT32, device), a(DataType::FLOAT32, device);
-      std::vector<StorageView*> parts{&qkv, &z, &b, &a};
-      ops::Split(2, {_conv_channels, value_width, _value_heads, _value_heads})(proj, parts);
+      if (_gate_proj) {
+        ops::Split(2, {_conv_channels, value_width})(proj, qkv, z);
+        StorageView gates(input.dtype(), device);
+        (*_gate_proj)(hidden, gates);
+        if (gates.dtype() != DataType::FLOAT32)
+          gates = gates.to(DataType::FLOAT32);
+        ops::Split(2, {_value_heads, _value_heads})(gates, b, a);
+      } else {
+        std::vector<StorageView*> parts{&qkv, &z, &b, &a};
+        ops::Split(2, {_conv_channels, value_width, _value_heads, _value_heads})(proj, parts);
+      }
 
       StorageView mixed(DataType::FLOAT32, device);
       ops::CausalDepthwiseConv1D()(qkv, _conv_kernel, nullptr, *conv_history, mixed);

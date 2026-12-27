@@ -27,7 +27,8 @@ namespace ctranslate2 {
 
     private:
       const LayerNorm _layer_norm;
-      const Dense _in_proj;  // Output layout: [qkv | z | b | a].
+      const Dense _in_proj;  // Output layout: [qkv | z | b | a], or [qkv | z].
+      const std::unique_ptr<Dense> _gate_proj;
       const Dense _out_proj;
       const dim_t _key_heads, _value_heads, _key_dim, _value_dim, _kernel;
       const dim_t _conv_channels;

@@ -427,7 +427,8 @@ Notes:
                                 const StorageView& b,
                                 const StorageView& scale,
                                 const StorageView& zero,
-                                StorageView& c) const {
+                                StorageView& c,
+                                dim_t group_size) const {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 750
       assert(false);
 #else
@@ -443,7 +444,6 @@ Notes:
       auto output_data = reinterpret_cast<half*>(c.data<In>());
       const auto scale_data = reinterpret_cast<const half*>(scale.data<In>());
       const auto zero_data = reinterpret_cast<const uint32_t*>(zero.data<int>());
-      dim_t group_size = num_in_channels / scale.dim(-1);
 
       dim_t num_out_feats = num_in_feats;
       dim_t num_out_channels = c.dim(-1);
@@ -475,7 +475,8 @@ Notes:
                           const StorageView& b,
                           const StorageView& scale,
                           const StorageView& zero,
-                          StorageView& c) const {
+                          StorageView& c,
+                                dim_t group_size) const {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 750
       assert(false);
 #else
@@ -496,7 +497,6 @@ Notes:
       auto output_data = reinterpret_cast<half*>(c.data<In>());
       const auto scale_data = reinterpret_cast<const half*>(scale.data<In>());
       const auto zero_data = reinterpret_cast<const int*>(zero.data<int>());
-      dim_t group_size = num_in_channels / scale.dim(-1);
 
       if (num_out_channels % 64 != 0)
         throw std::invalid_argument("OC is not multiple of cta_N = 64");
@@ -534,14 +534,14 @@ Notes:
       const StorageView&,                                               \
       const StorageView&,                                               \
       const StorageView&,                                               \
-      StorageView&) const;                                              \
+      StorageView&, dim_t) const;                                              \
     template void                                                       \
     GemvAwq::compute_gemv<Device::CUDA, T, int>(                        \
       const StorageView&,                                               \
       const StorageView&,                                               \
       const StorageView&,                                               \
       const StorageView&,                                               \
-      StorageView&) const;
+      StorageView&, dim_t) const;
 
     DECLARE_IMPL(float16_t)
   }

@@ -48,13 +48,13 @@ namespace ctranslate2 {
 
     template<>
     void GemvAwq::compute_gemv<Device::MPS, float16_t, int32_t>(
-      const StorageView&, const StorageView&, const StorageView&, const StorageView&, StorageView&) const {
+      const StorageView&, const StorageView&, const StorageView&, const StorageView&, StorageView&, dim_t) const {
       THROW_MPS(GemvAwq)
     }
 
     template<>
     void GemvAwq::compute_gemv2<Device::MPS, float16_t, int32_t>(
-      const StorageView&, const StorageView&, const StorageView&, const StorageView&, StorageView&) const {
+      const StorageView&, const StorageView&, const StorageView&, const StorageView&, StorageView&, dim_t) const {
       THROW_MPS(GemvAwq2)
     }
 

@@ -309,6 +309,9 @@ namespace ctranslate2 {
       , _partial_u8_shift_compensation(_weight.device(), DataType::INT32)
       , _output_type(get_default_float_type(model.effective_compute_type()))
       , _quant_method(model.quant_method())
+      , _awq_group_size(_quant_method == models::QUANTIZATION_TYPE::AWQ_GEMV
+                        ? model.config.value("quantization_group_size", dim_t(0))
+                        : 0)
       , _quantized_gemm(_weight.dtype() == DataType::INT16 || _weight.dtype() == DataType::INT8)
       , _gemm_op(/*alpha=*/1,
                  /*beta=*/0,
@@ -333,7 +336,11 @@ namespace ctranslate2 {
     }
 
     dim_t Dense::output_size() const {
-      return _partial_weight ? _partial_weight.dim(0) : _weight.dim(0);
+      if (_partial_weight)
+        return _partial_weight.dim(0);
+      if (_qzero && _qscale && _quant_method == models::QUANTIZATION_TYPE::AWQ_GEMM)
+        return _qscale->dim(1);
+      return _weight.dim(0);
     }
 
     void Dense::select_weights(const StorageView* index, const StorageView* extra_bias) {
@@ -460,7 +467,8 @@ namespace ctranslate2 {
           {
             ops::GemvAwq gemv_awq_op(/*alpha=*/1, /*beta=*/0, /*trans_a=*/false, /*trans_b=*/false,
               /*a_is_packed=*/false, /*b_is_packed=*/false, _activation_type);
-            gemv_awq_op(input, *weight, *qscale, *_qzero, output, bias, residual);
+            gemv_awq_op(input, *weight, *qscale, *_qzero, output, bias, residual,
+                        _awq_group_size);
             break;
           }
           default:

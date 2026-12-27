@@ -14,8 +14,7 @@ namespace ctranslate2 {
                       const StorageView& zero,
                       StorageView& c,
                       const StorageView* bias = nullptr,
-                      const StorageView* residual = nullptr,
-                      dim_t group_size = 0) const;
+                      const StorageView* residual = nullptr) const;
 
     private:
       template <Device D, typename In, typename Out>
@@ -23,15 +22,13 @@ namespace ctranslate2 {
                    const StorageView& b,
                    const StorageView& scale,
                    const StorageView& zero,
-                   StorageView& c,
-                        dim_t group_size) const;
+                   StorageView& c) const;
       template <Device D, typename In, typename Out>
       void compute_gemv2(const StorageView& a,
                         const StorageView& b,
                         const StorageView& scale,
                         const StorageView& zero,
-                        StorageView& c,
-                        dim_t group_size) const;
+                        StorageView& c) const;
     };
   }
 }

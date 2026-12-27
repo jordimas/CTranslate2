@@ -86,25 +86,9 @@ def fuse_linear_prequant(spec, layers, axis):
         )
 
 
-def split_linear(spec, layers, groups=1):
-    """Split equal-width projections, optionally interleaved in output groups."""
-    if not layers or groups < 1:
-        raise ValueError("Linear split requires destinations and a positive group count")
-
-    def split(tensor, axis):
-        rows = tensor.swapaxes(0, axis)
-        block_count = groups * len(layers)
-        if rows.shape[0] % block_count:
-            raise ValueError("Linear split must align with the packed output axis")
-        width = rows.shape[0] // block_count
-        trailing_shape = rows.shape[1:]
-        blocks = rows.reshape(groups, len(layers), width, *trailing_shape)
-        return [
-            blocks[:, index]
-            .reshape(groups * width, *trailing_shape)
-            .swapaxes(0, axis)
-            for index in range(len(layers))
-        ]
+def split_linear(spec, layers):
+    if not layers:
+        raise ValueError("Cannot split a linear layer without destinations")
 
     awq_axis = spec._awq_output_axis
     axis = 0 if awq_axis is None else awq_axis
@@ -112,12 +96,19 @@ def split_linear(spec, layers, groups=1):
         ("weight",) if awq_axis is None else ("weight", "weight_scale", "weight_zero")
     )
     for param in params:
-        for layer, part in zip(layers, split(getattr(spec, param), axis)):
+        tensor = getattr(spec, param)
+        if tensor.shape[axis] % len(layers):
+            raise ValueError("Linear split must align with the packed output axis")
+        if isinstance(tensor, np.ndarray):
+            parts = np.split(tensor, len(layers), axis=axis)
+        else:
+            parts = tensor.tensor_split(len(layers), dim=axis)
+        for layer, part in zip(layers, parts):
             setattr(layer, param, part)
             layer._awq_output_axis = awq_axis
 
     if spec.has_bias():
-        for layer, bias in zip(layers, split(spec.bias, 0)):
+        for layer, bias in zip(layers, spec.bias.reshape(len(layers), -1)):
             layer.bias = bias
 
 

@@ -75,15 +75,10 @@ def _get_awq_quantization_type(config):
     return _SUPPORTED_QUANTIZATION.get(layout)
 
 
-def _get_quantization_config(model_config):
+def _get_awq_config(model_config):
     config = getattr(model_config, "quantization_config", None)
     if config is None and hasattr(model_config, "get_text_config"):
         config = getattr(model_config.get_text_config(), "quantization_config", None)
-    return config
-
-
-def _get_awq_config(model_config):
-    config = _get_quantization_config(model_config)
     if _quantization_field(config, "quant_method") != "awq":
         return None
     if getattr(model_config, "model_type", None) == "bart":
@@ -3406,28 +3401,12 @@ class Qwen3_5Loader(Qwen3Loader):
 
         return Qwen3_5Model
 
-    def get_model_kwargs(self, config):
-        quantization = _get_quantization_config(config)
-        if _quantization_field(quantization, "quant_method") == "awq":
-            if not isinstance(quantization, dict):
-                quantization = quantization.to_dict()
-            skipped = quantization.get("modules_to_not_convert") or []
-            config.dtype = torch.float16
-            config.quantization_config = {
-                **quantization,
-                "modules_to_not_convert": [
-                    *skipped,
-                    "linear_attn.in_proj_b",
-                    "linear_attn.in_proj_a",
-                ],
-            }
-        return {"config": config}
-
     def get_model_spec(self, model):
         config = getattr(model.config, "text_config", model.config)
-        quantization = _get_quantization_config(model.config)
-        if quantization and _quantization_field(quantization, "quant_method") != "awq":
-            raise NotImplementedError("Qwen3.5 only supports AWQ pre-quantization")
+        if getattr(model.config, "quantization_config", None):
+            raise NotImplementedError(
+                "Pre-quantized Qwen3.5 checkpoints are not supported"
+            )
         if config.attention_bias:
             raise NotImplementedError(
                 "Qwen3.5/3.8 checkpoints with attention_bias=True are not supported"
@@ -3508,19 +3487,14 @@ class Qwen3_5Loader(Qwen3Loader):
                 )
                 layer_spec.linear_attention = attn
                 self.set_layer_norm(attn.layer_norm, layer.input_layernorm)
-                qkv, z, b, a = (common_spec.LinearSpec() for _ in range(4))
-                self.set_linear(qkv, module_.in_proj_qkv)
-                self.set_linear(z, module_.in_proj_z)
-                self.set_linear(b, module_.in_proj_b)
-                self.set_linear(a, module_.in_proj_a)
-                if b._awq_output_axis is not None or a._awq_output_axis is not None:
-                    raise ValueError("Qwen3.5 AWQ requires unpacked DeltaNet b/a projections")
-                if qkv._awq_output_axis is not None or z._awq_output_axis is not None:
-                    utils.fuse_linear(attn.in_proj, [qkv, z])
-                    attn.gate_proj = common_spec.LinearSpec()
-                    utils.fuse_linear(attn.gate_proj, [b, a])
-                else:
-                    utils.fuse_linear(attn.in_proj, [qkv, z, b, a])
+                attn.in_proj.weight = torch.cat(
+                    [
+                        module_.in_proj_qkv.weight,
+                        module_.in_proj_z.weight,
+                        module_.in_proj_b.weight,
+                        module_.in_proj_a.weight,
+                    ]
+                )
                 attn.conv_kernel = module_.conv1d.weight.squeeze(1)
                 attn.a_log = module_.A_log.float()
                 attn.dt_bias = module_.dt_bias.float()
@@ -3533,19 +3507,16 @@ class Qwen3_5Loader(Qwen3Loader):
                 self.set_layer_norm(attn.layer_norm, layer.input_layernorm)
                 self.set_layer_norm(attn.q_norm, module_.q_norm)
                 self.set_layer_norm(attn.k_norm, module_.k_norm)
-                q_proj, query, key, value, gate = (
-                    common_spec.LinearSpec() for _ in range(5)
+                # q_proj rows are [heads, (query | gate), head_dim].
+                q_proj = module_.q_proj.weight
+                query, gate = (
+                    q_proj.reshape(config.num_attention_heads, 2, config.head_dim, -1)
+                    .transpose(0, 1)
+                    .reshape(2, -1, q_proj.shape[-1])
                 )
-                self.set_linear(q_proj, module_.q_proj)
-                # Each head stores its query immediately before its output gate.
-                if q_proj._awq_output_axis == 1 and config.head_dim % 8:
-                    raise ValueError("Qwen3.5 AWQ GEMM requires head_dim divisible by 8")
-                utils.split_linear(
-                    q_proj, [query, gate], groups=config.num_attention_heads
+                attn.linear[0].weight = torch.cat(
+                    [query, module_.k_proj.weight, module_.v_proj.weight, gate]
                 )
-                self.set_linear(key, module_.k_proj)
-                self.set_linear(value, module_.v_proj)
-                utils.fuse_linear(attn.linear[0], [query, key, value, gate])
                 attn.output_gate = True
                 self.set_linear(attn.linear[1], module_.o_proj)
                 delattr(layer, "self_attn")

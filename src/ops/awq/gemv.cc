@@ -12,8 +12,7 @@ namespace ctranslate2 {
                           const StorageView& zero,
                           StorageView& c,
                           const StorageView* bias,
-                          const StorageView* residual,
-                          dim_t group_size) const {
+                          const StorageView* residual) const {
       PROFILE("Gemv Awq");
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 750
       throw std::runtime_error("AWQ Gemv does not support for cuda arch < 7.5");
@@ -23,21 +22,15 @@ namespace ctranslate2 {
       if (a.device() == Device::CPU)
         throw std::invalid_argument("Awq gemm is only supported on GPU");
 
-      // The packed scale rows can be padded. Prefer the checkpoint's group size.
-      if (group_size == 0 && scale.dim(-1) > 0)
-        group_size = a.dim(-1) / scale.dim(-1);
-      if ((group_size != 64 && group_size != 128) || a.dim(-1) % group_size != 0)
-        throw std::invalid_argument("AWQ GEMV requires group size 64 or 128 dividing the input width");
-
       if (a.dim(0) > 8) {
-        DEVICE_DISPATCH(a.device(), (compute_gemv2<D, float16_t, int>(a, b, scale, zero, c, group_size)));
+        DEVICE_DISPATCH(a.device(), (compute_gemv2<D, float16_t, int>(a, b, scale, zero, c)));
         StorageView tmp(c.dtype(), c.device());
         ops::Sum(0)(c, tmp);
         tmp.squeeze(0);
         c = std::move(tmp);
       }
       else
-        DEVICE_DISPATCH(a.device(), (compute_gemv<D, float16_t, int>(a, b, scale, zero, c, group_size)));
+        DEVICE_DISPATCH(a.device(), (compute_gemv<D, float16_t, int>(a, b, scale, zero, c)));
 
       apply_bias_and_activation(c, bias, _activation_type, residual);
 #endif

@@ -14,7 +14,7 @@ th { background: #edf2f7; }
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 28 December 2026 02:45 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 28 December 2026 06:41 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <p>All translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
@@ -67,6 +67,71 @@ relative to INT8. A dash marks an unavailable result.</p>
 <tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Danius va dir: &quot;Ara, no farem res. He&#x27;s trucat i ha enviat correus a el seu col·laborador més proper. Ilic, per ara, és certament suficient.&quot;</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Danyus va dir, &quot;Ara no som ni res. He&#x27;ve trucat i ha enviat correus a el seu veu més proper a i ha rebut respostes molt amables. Per ara, és certament suficient.&quot;</td></tr>
+</table>
+
+<h3>English to Catalan, ROCm Run 1</h3>
+<table>
+<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.73</td><td>7.02 <small class="change">(-9.1%)</small></td><td class="winner" title="Best value">74.3</td><td>55.4 <small class="change">(-25.4%)</small></td></tr>
+<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">11.34</td><td>7.84 <small class="change">(-30.9%)</small></td><td>45.0</td><td class="winner" title="Best value">53.9 <small class="change">(+19.7%)</small></td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">14.91</td><td>13.02 <small class="change">(-12.7%)</small></td><td>30.8</td><td class="winner" title="Best value">47.2 <small class="change">(+53.3%)</small></td></tr>
+<tr><td>Phi-3-mini-4k-instruct</td><td>16.12</td><td>—</td><td>12.0</td><td>—</td></tr>
+<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.27</td><td>19.31 <small class="change">(-4.7%)</small></td><td>34.8</td><td class="winner" title="Best value">36.0 <small class="change">(+3.3%)</small></td></tr>
+<tr><td>gemma-4-12B-it</td><td>35.40</td><td>—</td><td>5.1</td><td>—</td></tr>
+</table>
+
+<h3 id="rocm-run-2">ROCm Run 2 vs Run 1</h3>
+<p><strong>10 of 10 evaluations complete.</strong> Run 2 enables the eight-slice FP16 sum on the Radeon 8060S.
+Speed change compares each format with its own Run 1 throughput. INT8 serves as a control.
+Some Run 1 measurements overlapped with checkpoint preparation and validation.</p>
+<div style="overflow-x: auto"><table>
+<tr><th>Model</th><th>Format</th><th>Run 1 BLEU</th><th>Run 2 BLEU</th><th>Run 1 tokens/s</th><th>Run 2 tokens/s</th><th>Speed change</th><th>Changed translations</th></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td>INT8</td><td>7.73</td><td>7.73</td><td>74.3</td><td>59.1</td><td>-20.5%</td><td>0 / 200</td></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td>AWQ</td><td>7.02</td><td>7.02</td><td>55.4</td><td>68.0</td><td>+22.6%</td><td>0 / 200</td></tr>
+<tr><td>Qwen3-0.6B</td><td>INT8</td><td>11.34</td><td>11.34</td><td>45.0</td><td>40.3</td><td>-10.4%</td><td>0 / 200</td></tr>
+<tr><td>Qwen3-0.6B</td><td>AWQ</td><td>7.84</td><td>7.84</td><td>53.9</td><td>61.8</td><td>+14.6%</td><td>0 / 200</td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td>INT8</td><td>14.91</td><td>14.91</td><td>30.8</td><td>28.0</td><td>-8.9%</td><td>0 / 200</td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td>AWQ</td><td>13.02</td><td>13.02</td><td>47.2</td><td>55.5</td><td>+17.7%</td><td>0 / 200</td></tr>
+<tr><td>Phi-3-mini-4k-instruct</td><td>INT8</td><td>16.12</td><td>16.12</td><td>12.0</td><td>11.8</td><td>-1.3%</td><td>0 / 200</td></tr>
+<tr><td>gemma-3-1b-it</td><td>INT8</td><td>20.27</td><td>20.27</td><td>34.8</td><td>35.9</td><td>+3.2%</td><td>0 / 200</td></tr>
+<tr><td>gemma-3-1b-it</td><td>AWQ</td><td>19.31</td><td>19.31</td><td>36.0</td><td>47.1</td><td>+31.1%</td><td>0 / 200</td></tr>
+<tr><td>gemma-4-12B-it</td><td>INT8</td><td>35.40</td><td>35.40</td><td>5.1</td><td>4.8</td><td>-5.4%</td><td>0 / 200</td></tr>
+</table></div>
+<h4>Gemma 3 1B sample translations</h4>
+<h5>Sentence 1</h5>
+<table>
+<tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
+<tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>“Tenim agora 4 mesos de mamuts que no són diabetes que usaven a ser diabetes.”</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Avem rats de quatre mesos que no són diabetici, que van ser diabetis.</td></tr>
+</table>
+<h5>Sentence 2</h5>
+<table>
+<tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
+<tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor de medicina al Dalhousie University a Halifax, Nova Escócia i líder de la divisió clínica i científica de la Associació Canònia per a la Diànea, advertia que la investigació encara està en les seves primers etapes.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>El Dr. Ehud Ur, professor de medicina al Dalhousie University a Halifax, Nova Escócia i càrrega de la divisió clínica i científica de la Fundació Canònia de la Diabeta, va advertir que la investigació encara està en els seus primers passos.</td></tr>
+</table>
+<h5>Sentence 3</h5>
+<table>
+<tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
+<tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Com que algunes altres experts, està skepticitzat sobre si la diabetia pot ser curada, ja que aquestes descobertes no són pertinents per als que ja tenen diabetis tipus 1.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>És com que alguns altres experts, és skeptic sobre si la diabetis pot ser curada, recordant que aquests resultats no tenen importància per a les persones que ja tenen diabetis tipus 1.</td></tr>
+</table>
+<h5>Sentence 4</h5>
+<table>
+<tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
+<tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>A la nit, Sara Danius, secretària permanent de la Comissió Nobel de Literatura de la Acadèmia Sueca, va anunciar publicament durant un programa de ràdio a la emissió de Sveriges Radio, en Sweden, la comissió, sense poder contactar directament amb Bob Dylan sobre el premi Nobel de Literatura del 2016, havia abandonat les seves esforços per contactar-lo.</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>D’abans l’Dijous, Sara Danius, secretari permanent de la Comissió Nobel de Literatura de la Acadèmia Sueca, va anunciar publicament durant un programa de ràdio a Sveriges Radio, a la Suèdra, la comissió, sense poder contactar directament amb Bob Dylan sobre la victòria del Premi Nobel de Literatura del 2016, havia abandonat les seves esforços per contactar-lo.</td></tr>
+</table>
+<h5>Sentence 5</h5>
+<table>
+<tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
+<tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
+<tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Danius va dir: &quot;Ara, no estem fent res. He&#x27;t he trucat i l&#x27;he enviat a el seu col·laborador més proper i he rebut res molt amable. Per ara, és certament suficient.&quot;</td></tr>
+<tr><td>CT2 INT8 (int8_float16)</td><td>Danyus va dir, &quot;Ara no estem fent res. He&#x27;ve trucat i l&#x27;have enviat correus a el seu col·laborador més proper i&#x27;v rebou i res gens.&quot;</td></tr>
 </table>
 
 <h2>Families supported by CT2 and GPTQModel</h2>

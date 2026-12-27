@@ -68,13 +68,6 @@ def _get_awq_quantization_type(quantization_config):
 _MODEL_LOADERS = {}
 
 
-def _get_awq_quantization_type(config):
-    # Transformers 5 exposes the packed layout as format. Older releases use
-    # version for the same value.
-    layout = getattr(config, "format", None) or getattr(config, "version", None)
-    return _SUPPORTED_QUANTIZATION.get(layout)
-
-
 def register_loader(config_name):
     """Registers a model loader for this configuration name."""
 
@@ -2885,11 +2878,8 @@ class Gemma4Loader(ModelLoader):
                 for i in range(num_layers)
             ]
 
-        quantization_config = getattr(model.config, "quantization_config", None)
-        if quantization_config is None:
-            quantization_config = getattr(text_config, "quantization_config", None)
+        quantization_config = getattr(text_config, "quantization_config", None)
         if quantization_config:
-            quant_type = None
             if quantization_config.quant_method == "awq":
                 quant_type = _get_awq_quantization_type(quantization_config)
             if quant_type is None:
@@ -3048,8 +3038,8 @@ class Gemma4Loader(ModelLoader):
             )
 
             # v_norm has no learnable scale; supply all-ones gamma (pure RMS norm)
-            layer_spec.self_attention.v_norm.gamma = torch.ones_like(
-                layer.self_attn.k_norm.weight
+            layer_spec.self_attention.v_norm.gamma = (
+                torch.ones_like(layer.self_attn.k_norm.weight).float().numpy()
             )
 
             # When attention_k_eq_v is set, full-attention layers have no v_proj —
@@ -3073,17 +3063,6 @@ class Gemma4Loader(ModelLoader):
                     split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
                 )
 
-            # Reorder Q/K before fusion so the value projection stays in its
-            # original order, including when it shares the key weights.
-            if is_full_attn and partial_perm is not None:
-                for projection in split_layers[:2]:
-                    self._permute_qk_projection(projection, partial_perm, quant_type)
-                for norm_spec in (
-                    layer_spec.self_attention.q_norm,
-                    layer_spec.self_attention.k_norm,
-                ):
-                    norm_spec.gamma = norm_spec.gamma[partial_perm]
-
             if quant_type == common_spec.Quantization.CT2:
                 utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
             else:
@@ -3091,6 +3070,22 @@ class Gemma4Loader(ModelLoader):
                 utils.fuse_linear_prequant(
                     layer_spec.self_attention.linear[0], split_layers, cc_dim
                 )
+
+            # Apply the partial-RoPE permutation to Q/K rows of the fused QKV (and
+            # the norm gammas); V rows are left untouched (V is not RoPE-rotated).
+            if is_full_attn and partial_perm is not None:
+                fused = layer_spec.self_attention.linear[0].weight
+                q_rows = split_layers[0].weight.shape[0]
+                k_rows = split_layers[1].weight.shape[0]
+                qk = fused[: q_rows + k_rows].view(-1, ghd, fused.shape[1])
+                fused[: q_rows + k_rows] = qk[:, partial_perm, :].reshape(
+                    q_rows + k_rows, fused.shape[1]
+                )
+                for norm_spec in (
+                    layer_spec.self_attention.q_norm,
+                    layer_spec.self_attention.k_norm,
+                ):
+                    norm_spec.gamma = norm_spec.gamma[partial_perm]
 
             self.set_linear(
                 layer_spec.self_attention.linear[1],
@@ -3115,35 +3110,6 @@ class Gemma4Loader(ModelLoader):
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
             gc.collect()
-
-
-    @staticmethod
-    def _permute_qk_projection(projection, permutation, quant_type):
-        head_dim = len(permutation)
-        gemm = quant_type == common_spec.Quantization.AWQ_GEMM
-        axis = 1 if gemm else 0
-        shape = projection.weight_scale.shape if gemm else projection.weight.shape
-        device = projection.weight.device
-        channels = (
-            torch.arange(0, shape[axis], head_dim, device=device)[:, None]
-            + torch.tensor(permutation, device=device)
-        ).flatten()
-
-        if gemm:
-            projection.weight = utils.permute_awq_gemm_outputs(
-                projection.weight, channels
-            )
-            projection.weight_zero = utils.permute_awq_gemm_outputs(
-                projection.weight_zero, channels
-            )
-        else:
-            projection.weight = projection.weight.index_select(0, channels)
-            if quant_type == common_spec.Quantization.AWQ_GEMV:
-                projection.weight_zero = projection.weight_zero.index_select(0, channels)
-        if quant_type != common_spec.Quantization.CT2:
-            projection.weight_scale = projection.weight_scale.index_select(axis, channels)
-        if projection.has_bias():
-            projection.bias = projection.bias.index_select(0, channels)
 
 
 @register_loader("MistralConfig")

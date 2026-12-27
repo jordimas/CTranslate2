@@ -78,24 +78,6 @@ def fuse_linear_prequant(spec, layers, axis):
         )
 
 
-def permute_awq_gemm_outputs(tensor, channels):
-    """Reorder the output channels packed eight per int32 in AWQ GEMM."""
-    import torch
-
-    blocks = channels.reshape(-1, 8)
-    first = blocks[:, 0]
-    offsets = torch.arange(8, device=channels.device)
-    if not torch.any(first % 8) and torch.equal(blocks, first[:, None] + offsets):
-        return tensor.index_select(-1, first // 8)
-
-    # Shifts for channels in logical order in each AWQ GEMM word.
-    shifts = tensor.new_tensor([0, 16, 4, 20, 8, 24, 12, 28])
-    words = tensor.index_select(-1, channels // 8)
-    codes = (words >> shifts[channels % 8]) & 15
-    packed = codes.reshape(*tensor.shape[:-1], -1, 8) << shifts
-    return packed.sum(dim=-1, dtype=torch.int32)
-
-
 def permute_for_sliced_rotary(weight, num_heads, rotary_dim=None):
     """Permutes the weight to use the sliced rotary implementation."""
     if rotary_dim is not None:

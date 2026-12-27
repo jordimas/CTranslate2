@@ -81,6 +81,8 @@ def _get_awq_config(model_config):
         config = getattr(model_config.get_text_config(), "quantization_config", None)
     if _quantization_field(config, "quant_method") != "awq":
         return None
+    if getattr(model_config, "model_type", None) == "bart":
+        raise NotImplementedError("AWQ conversion is not supported for BART")
 
     quant_type = _get_awq_quantization_type(config)
     if quant_type is None:
@@ -963,7 +965,7 @@ class BartLoader(ModelLoader):
         spec = transformer_spec.TransformerSpec.from_config(
             (model.config.encoder_layers, model.config.decoder_layers),
             model.config.encoder_attention_heads,
-            pre_norm=getattr(model.config, "normalize_before", False),
+            pre_norm=model.config.normalize_before,
             activation=_SUPPORTED_ACTIVATIONS[model.config.activation_function],
             layernorm_embedding=getattr(model.config, "normalize_embedding", True),
         )

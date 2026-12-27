@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from ctranslate2.converters.transformers import (
-    BartLoader,
+    TransformersConverter,
     _check_awq_load,
     _get_awq_quantization_type,
 )
@@ -50,66 +50,24 @@ def test_fuse_awq_qkv_preserves_bias(axis):
     np.testing.assert_array_equal(fused.bias, expected, strict=True)
 
 
-
-@pytest.mark.parametrize(
-    ("layout", "quant_type", "axis"),
-    [("gemm", Quantization.AWQ_GEMM, 1), ("gemv", Quantization.AWQ_GEMV, 0)],
-)
-def test_bart_uses_shared_awq_linear_conversion(layout, quant_type, axis):
-    torch = pytest.importorskip("torch")
+@pytest.mark.parametrize("layout", ["gemm", "gemv"])
+def test_bart_awq_rejected_before_loading(tmp_path, layout):
     transformers = pytest.importorskip("transformers")
-    config = transformers.BartConfig(
-        vocab_size=32,
-        d_model=128,
-        encoder_layers=1,
-        decoder_layers=1,
-        encoder_attention_heads=4,
-        decoder_attention_heads=4,
-        encoder_ffn_dim=128,
-        decoder_ffn_dim=128,
-    )
-    model = transformers.BartForConditionalGeneration(config)
+    config = transformers.BartConfig()
     config.quantization_config = {
         "quant_method": "awq",
         "format": layout,
         "bits": 4,
         "group_size": 128,
     }
-    for stack in (model.model.encoder, model.model.decoder):
-        layer = stack.layers[0]
-        for index, name in enumerate(("q_proj", "k_proj", "v_proj")):
-            weight_shape = (128, 16)
-            scale_shape = (1, 128) if axis == 1 else (128, 8)
-            zero_shape = (1, 16) if axis == 1 else (128, 1)
-            packed = torch.nn.Module()
-            packed.qweight = torch.full(weight_shape, index, dtype=torch.int32)
-            packed.scales = torch.full(scale_shape, index + 1, dtype=torch.float16)
-            packed.qzeros = torch.full(zero_shape, index + 2, dtype=torch.int32)
-            setattr(layer.self_attn, name, packed)
+    config.save_pretrained(tmp_path)
 
-    tokenizer = SimpleNamespace(
-        bos_token="<s>",
-        eos_token="</s>",
-        unk_token="<unk>",
-        convert_ids_to_tokens=lambda _: "</s>",
-        get_vocab=lambda: {str(i): i for i in range(config.vocab_size)},
-    )
-    spec = BartLoader()(model, tokenizer)
-    assert spec.config.quantization_type == quant_type
-    for stack in (spec.encoder, spec.decoder):
-        projection = stack.layer[0].self_attention.linear[0]
-        for index, part in enumerate(projection.weight.chunk(3, dim=axis)):
-            assert torch.all(part == index)
-        for index, part in enumerate(projection.weight_scale.chunk(3, dim=axis)):
-            assert torch.all(part == index + 1)
-        for index, part in enumerate(projection.weight_zero.chunk(3, dim=axis)):
-            assert torch.all(part == index + 2)
-    spec.validate()
-    spec.optimize(quantization="float32")
-    weight = spec.encoder.layer[0].self_attention.linear[0].weight
-    if isinstance(weight, str):
-        weight = spec.variables()[weight]
-    assert weight.dtype == "int32"
+    output_dir = tmp_path / "converted"
+    with pytest.raises(
+        NotImplementedError, match="AWQ conversion is not supported for BART"
+    ):
+        TransformersConverter(str(tmp_path)).convert(str(output_dir))
+    assert not output_dir.exists()
 
 
 def test_awq_checkpoint_load_requires_packed_tensors():

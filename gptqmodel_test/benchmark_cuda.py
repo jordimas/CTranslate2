@@ -27,18 +27,19 @@ def run(args, log, env=None):
     return result.returncode == 0
 
 
-def benchmark(model_dir, master_lib_dir=None):
+def benchmark(model_dir, master_lib_dir=None, device="cuda"):
     source = model_dir / "source"
     if not (source / "config.json").is_file():
         print(f"{model_dir.name}: source checkpoint unavailable", flush=True)
         return False
 
-    output = ROOT / "results_cuda" / model_dir.name
+    output = ROOT / f"results_{device}" / model_dir.name
     output.mkdir(parents=True, exist_ok=True)
     int8 = model_dir / "ct2-translation-int8"
     awq_path = model_dir / "converted-gemm.path"
     awq = Path(awq_path.read_text().strip()).resolve() if awq_path.is_file() else model_dir / "ct2-gemm"
-    env = dict(os.environ, DEVICE="cuda")
+    # The HIP build of CTranslate2 names its GPU device "cuda".
+    env = dict(os.environ, DEVICE="cuda" if device == "rocm" else device)
     engines = (("ct2-int8", int8), ("ct2-awq", awq))
     if master_lib_dir:
         libraries = [str(master_lib_dir)]
@@ -64,7 +65,7 @@ def benchmark(model_dir, master_lib_dir=None):
             continue
         args = [sys.executable, ROOT / "translate.py", engine, checkpoint, source, destination]
         if run(args, model_dir / f"translation-{engine}.log", env=env):
-            subprocess.run([sys.executable, ROOT / "results.py", "cuda"], check=True)
+            subprocess.run([sys.executable, ROOT / "results.py"], check=True)
         else:
             success = False
     return success
@@ -75,12 +76,15 @@ def main():
     parser.add_argument("work_dir", type=Path)
     parser.add_argument("repos", nargs="*", help="Defaults to all checkpoints in section A")
     parser.add_argument("--master-lib-dir", type=Path, help="Run the AWQ baseline with the CUDA library from master")
+    parser.add_argument("--device", choices=("cuda", "cpu", "rocm"), default="cuda")
     args = parser.parse_args()
+    if args.device != "cuda" and args.master_lib_dir:
+        parser.error("master has AWQ support on CUDA only")
     repos = args.repos or supported_repos()
     master_lib_dir = args.master_lib_dir.resolve() if args.master_lib_dir else None
     if master_lib_dir and not (master_lib_dir / "libctranslate2.so.4").is_file():
         parser.error(f"No CTranslate2 library in {master_lib_dir}")
-    results = [benchmark(args.work_dir.resolve() / repo.rsplit("/", 1)[-1], master_lib_dir)
+    results = [benchmark(args.work_dir.resolve() / repo.rsplit("/", 1)[-1], master_lib_dir, args.device)
                for repo in repos]
     return 0 if all(results) else 1
 

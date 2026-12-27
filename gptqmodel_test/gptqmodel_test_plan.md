@@ -136,10 +136,9 @@ at `31c2ab60`, before the branch's eight-slice FP16 reduction change
 (`ceab3091`). Use the same converted AWQ GEMM checkpoint, CUDA architecture,
 build options and translation settings for both AWQ runs.
 
-`translate.py` runs one engine per process. Run `results.py` after each CPU
-evaluation and `results.py cuda` after each CUDA evaluation. Both commands write
-the same HTML file, `gptqmodel_test_plan_results.html`. The report identifies
-the device used for the displayed results. The CUDA translation table uses one
+`translate.py` runs one engine per process. Run `results.py` after each
+evaluation. It writes `gptqmodel_test_plan_results.html` with separate CUDA, ROCm and
+CPU tables, read from `results_cuda/`, `results_rocm/` and `results_cpu/`. The CUDA table uses one
 row per model with BLEU and tokens per second for CT2 INT8, CT2 AWQ and master AWQ.
 The CT2 AWQ columns also show the percentage change relative to CT2 INT8 for
 each metric when both scores are available and the INT8 baseline is positive.
@@ -149,6 +148,17 @@ the work directory, run all six CT2 comparisons with
 `python gptqmodel_test/benchmark_cuda.py build/gptq-e2e`.
 To measure the master AWQ baseline, run the same command and add
 `--master-lib-dir /path/to/master/install/lib`.
+
+The CPU run uses the same models, sentences, prompt and decoding settings, with
+`int8_float32` for INT8 and `float32` for AWQ on 16 threads. It needs AWQ GEMM
+checkpoints with FP32 tensors and Transformers tensor names, and a CTranslate2
+build from `feat/awq-cpu` with oneDNN and `CT2_EXPERIMENTAL_AWQ_CPU=ON`.
+Master has no CPU AWQ support, so there is no master baseline:
+`python gptqmodel_test/benchmark_cuda.py build/gptq-cpu --device cpu`.
+
+The ROCm run compares the same two formats on an AMD GPU with a `-DWITH_HIP=ON`
+build. AWQ checkpoints need FP16 tensors (`rename.py INPUT OUTPUT float16`):
+`python gptqmodel_test/benchmark_cuda.py build/gptq-rocm --device rocm`.
 
 ## Running on a CUDA machine
 

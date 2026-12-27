@@ -45,6 +45,7 @@ def family_tables():
         out += row(cells[0], "th") + "".join(row(c) for c in cells[1:]) + "</table>\n</div>\n"
     return out
 
+empty_outputs = []
 if suffix:
     table = row(["Model", "CT2 INT8 BLEU", "CT2 AWQ BLEU", "Master AWQ BLEU",
                  "CT2 INT8 tokens/s", "CT2 AWQ tokens/s", "Master AWQ tokens/s"], "th")
@@ -53,6 +54,14 @@ if suffix:
         model_results = read_results(root / model)
         ct2_results = [model_results.get(engine)
                        for engine in ("ct2-int8", "ct2-awq", "ct2-master-awq")]
+        labels = ("CT2 INT8", "CT2 AWQ", "master AWQ")
+        empty = [label for label, result in zip(labels, ct2_results)
+                 if result and result["hypotheses"] and not any(result["hypotheses"])]
+        if empty:
+            empty_outputs.append(
+                f"<p>{html.escape(model)} produced empty decoded text for every sentence "
+                f"with {', '.join(empty)}.</p>\n"
+            )
         metrics = [html.escape(model)]
         winners = []
         for field, decimals in (("bleu", 2), ("tokens_per_second", 1)):
@@ -111,7 +120,7 @@ tokens over total generation time, including prompt processing.</p>
 <table>
 {table}</table>
 <p>{note}</p>
-<h2>Families supported by CT2 and GPTQModel</h2>
+{''.join(empty_outputs)}<h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 {family_tables()}<h2>{sample_title}</h2>
 {samples or "<p>No results yet.</p>"}

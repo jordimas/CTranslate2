@@ -24,7 +24,7 @@ whether the CT2 converter accepts AWQ checkpoints for them today.
 | Mistral | LlamaQModel | yes | tonyshark/mistral-1b | Not run | Passes with explicit GEMV loader | 0.0000 / 0.0000 | Shared GEMV loader |
 | Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Not run | Both quantizations failed with missing q_zeros | Awaiting a GPTQModel AWQ checkpoint |
 | Gemma 3 | Gemma3ForConditionalGenerationGPTQ | yes | jordimas/gemma-3-1b-it | Not run | Not run | Both quantizations failed because the rotary call lacked layer_type | Awaiting a GPTQModel AWQ checkpoint |
-| Gemma 4 | Gemma4ForConditionalGenerationGPTQ | yes | google/gemma-4-E2B | Not run | Not run | Both quantizations failed because the rotary call lacked layer_type | Awaiting a GPTQModel AWQ checkpoint |
+| Gemma 4 | Gemma4ForConditionalGenerationGPTQ | yes | google/gemma-4-E2B | Not run | Not run | Both quantizations failed because the rotary call lacked layer_type | Support the E2B variant's KV-shared layers |
 
 The shared GEMV loader issue affects the standard converter with GPTQModel
 7.10.0. The CUDA GEMV group-size issue affects checkpoints with padded scale
@@ -178,6 +178,10 @@ The GPTQModel translation reference used the Triton GEMM backend.
 The Mistral test used the tokenizer from its documented base model,
 `NickyNicky/experimental-Mistral-1b-V00`. The Gemma 3 test checkpoint uses the
 text-only `gemma3_text` configuration.
+
+The Gemma 4 E2B INT8 conversion stopped when CTranslate2 rejected the model's
+20 KV-shared layers. Phi-3 and Gemma 3 completed INT8 translation, with AWQ
+blocked during GPTQModel quantization.
 
 All four GEMM checkpoints produced by GPTQModel 7.10.0 converted as saved,
 without tensor renaming. The four GEMV checkpoints converted with the explicit

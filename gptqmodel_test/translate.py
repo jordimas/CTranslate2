@@ -13,7 +13,7 @@ import torch
 engine, model_dir, tokenizer_dir, output = sys.argv[1:5]
 if engine == "gptqmodel":
     from gptqmodel import GPTQModel
-from transformers import AutoTokenizer
+from transformers import AutoTokenizer, GenerationConfig
 
 device = os.environ.get("DEVICE", "cpu")
 torch_dtype = torch.float16 if device == "cuda" else torch.float32
@@ -23,12 +23,22 @@ sources = (data / "eng_Latn.devtest").read_text().splitlines()[:200]
 references = (data / "cat_Latn.devtest").read_text().splitlines()[:200]
 
 tokenizer = AutoTokenizer.from_pretrained(tokenizer_dir)
-stop = [tokenizer.convert_tokens_to_ids(t) for t in ("<|im_end|>", "<|endoftext|>")]
+generation_config = Path(tokenizer_dir) / "generation_config.json"
+eos = (GenerationConfig.from_pretrained(tokenizer_dir).eos_token_id
+       if generation_config.is_file() else None)
+if eos is None:
+    eos = tokenizer.eos_token_id
+stop = eos if isinstance(eos, list) else [eos]
+if not stop or any(token is None for token in stop):
+    raise ValueError(f"No end-of-sequence token for {tokenizer_dir}")
 
 def encode(sentence):
+    prompt = ("Translate the following English sentence into Catalan. "
+              "Reply with only the translation.\n\n" + sentence)
+    if not tokenizer.chat_template:
+        return tokenizer.encode(prompt + "\n\nCatalan:")
     text = tokenizer.apply_chat_template(
-        [{"role": "user", "content": "Translate the following English sentence into Catalan. "
-                                     "Reply with only the translation.\n\n" + sentence}],
+        [{"role": "user", "content": prompt}],
         tokenize=False, add_generation_prompt=True, enable_thinking=False)
     return tokenizer.encode(text, add_special_tokens=False)
 

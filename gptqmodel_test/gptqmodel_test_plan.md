@@ -16,15 +16,19 @@ whether the CT2 converter accepts AWQ checkpoints for them today.
 
 ## A. CT2 converts AWQ checkpoints (7 families)
 
-| Family | GPTQModel class | Own code | Test model | gemm CPU | gemv convert | CUDA gemm / gemv |
-|---|---|---|---|---|---|---|
-| Qwen2 | Qwen2QModel | yes | Qwen/Qwen2.5-0.5B-Instruct | Fails as saved; passes with names restored | Passes with names restored | Not run |
-| Qwen3 | Qwen3QModel | yes | Qwen/Qwen3-0.6B | Fails as saved; passes with names restored | Not run | Not run |
-| Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Not run | Not run |
-| Mistral | LlamaQModel | yes | To choose | Not run | Not run | Not run |
-| Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Not run | Not run |
-| Gemma 3 | Gemma3ForConditionalGenerationGPTQ | yes | jordimas/gemma-3-1b-it | Not run | Not run | Not run |
-| Gemma 4 | Gemma4ForConditionalGenerationGPTQ | yes | To choose | Not run | Not run | Not run |
+| Family | GPTQModel class | Own code | Test model | gemm CPU | gemv convert | CUDA gemm / gemv | CT2 fixes needed |
+|---|---|---|---|---|---|---|---|
+| Qwen2 | Qwen2QModel | yes | Qwen/Qwen2.5-0.5B-Instruct | Fails as saved; passes with names restored | Passes with names restored on 7.15.0 or with explicit GEMV loader on 7.10.0 | 0.0002 / NaN | Shared GEMV loader and CUDA GEMV group-size handling |
+| Qwen3 | Qwen3QModel | yes | Qwen/Qwen3-0.6B | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0002 / 0.0002 | Shared GEMV loader |
+| Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0001 / 8.7570 | Shared GEMV loader and CUDA GEMV group-size handling |
+| Mistral | LlamaQModel | yes | tonyshark/mistral-1b | Not run | Passes with explicit GEMV loader | 0.0000 / 0.0000 | Shared GEMV loader |
+| Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Not run | Both quantizations failed with missing q_zeros | Awaiting a GPTQModel AWQ checkpoint |
+| Gemma 3 | Gemma3ForConditionalGenerationGPTQ | yes | jordimas/gemma-3-1b-it | Not run | Not run | Both quantizations failed because the rotary call lacked layer_type | Awaiting a GPTQModel AWQ checkpoint |
+| Gemma 4 | Gemma4ForConditionalGenerationGPTQ | yes | google/gemma-4-E2B | Not run | Not run | Both quantizations failed because the rotary call lacked layer_type | Awaiting a GPTQModel AWQ checkpoint |
+
+The shared GEMV loader issue affects the standard converter with GPTQModel
+7.10.0. The CUDA GEMV group-size issue affects checkpoints with padded scale
+rows, as observed for Qwen2 and Llama.
 
 ## B. CT2 does not convert AWQ checkpoints yet (22 families)
 
@@ -113,17 +117,30 @@ Qwen2 names, so check the saved names for each new family.
 
 ## Translation evaluation
 
-English to Catalan on the first 200 sentences of FLORES-200 devtest, comparing
-BLEU and generated tokens per second across the unquantized model, GPTQModel
-AWQ, CT2 AWQ and CT2 INT8. The data is copied to `gptqmodel_test/flores200/`.
+Run English-to-Catalan translation for all seven AWQ-supported families in
+section A, using one checkpoint per family. Compare CT2 INT8 (`int8_float16`)
+and CT2 AWQ (GEMM with FP16 activations) on CUDA using sacreBLEU and generated
+tokens per second. Use the same first 200 FLORES-200 devtest sentences, prompt,
+tokenizer and greedy decoding settings for both formats of each model. Use the
+model's chat template when available and a plain translation prompt otherwise.
+Run CT2 INT8 even if the corresponding AWQ checkpoint is unavailable. The data
+is in `gptqmodel_test/flores200/`. Retain the unquantized Transformers and
+GPTQModel AWQ runs for Qwen3-0.6B as references.
 
-`translate.py` runs one engine per process and `results.py` rewrites
-`gptqmodel_test_plan_results.html`. Run `results.py` after each evaluation.
+`translate.py` runs one engine per process. Run `results.py` after each CPU
+evaluation and `results.py cuda` after each CUDA evaluation. Both commands write
+the same HTML file, `gptqmodel_test_plan_results.html`. The report identifies
+the device used for the displayed results. The CUDA translation table uses one
+row per model with BLEU and tokens per second for CT2 INT8 and CT2 AWQ.
+
+With the source checkpoints and any converted AWQ GEMM checkpoints prepared in
+the work directory, run all seven CT2 comparisons with
+`python gptqmodel_test/benchmark_cuda.py build/gptq-e2e`.
 
 ## Running on a CUDA machine
 
-Nothing has been run on CUDA yet. Build CTranslate2 with `WITH_CUDA=ON`, install
-the Python package, then run from the repository root:
+Build CTranslate2 with `WITH_CUDA=ON`, install the Python package, then run
+from the repository root:
 
 ```bash
 pip install 'torch>=2.15' gptqmodel==7.15.0 'transformers>=5.26' accelerate sacrebleu
@@ -132,8 +149,36 @@ gptqmodel_test/run_gpu.sh /path/to/work Qwen/Qwen2.5-0.5B-Instruct
 gptqmodel_test/run_gpu.sh /path/to/work TinyLlama/TinyLlama-1.1B-Chat-v1.0
 ```
 
-It checks `gemm` and `gemv`. Translation results go to
-`gptqmodel_test/results_cuda/` and `gptqmodel_test_plan_results_cuda.html`.
+It checks `gemm` and `gemv` and runs the CT2 translation evaluation for the
+selected model. CUDA translation JSON files go to one directory per model
+under `gptqmodel_test/results_cuda/`. The HTML report uses the fixed filename above.
+
+### Tesla T4 compatibility run
+
+The CUDA results in section A use CTranslate2 4.9.5, GPTQModel 7.10.0,
+PyTorch 2.14.1+cu126 and Transformers 5.27.1. The installed NVIDIA 550.90.07
+driver could run the CUDA 12 build. The CUDA 13.2 compatibility library returned
+`CUDA_ERROR_SYSTEM_DRIVER_MISMATCH` with the test plan's pinned PyTorch release.
+
+Quantization used FP16, group size 128 and the documentation calibration text.
+GPTQModel's native AWQ extension failed to compile on the T4 because it builds a
+BF16 kernel that requires compute capability 8.0. The run used GPTQModel's Torch
+AWQ backend for GEMM packing and logit comparisons. GEMV conversion used explicit
+selection of the Triton class to load packed tensors on CPU, and its logit
+comparisons used the Triton backend on CUDA. The numbers in the CUDA column are
+KL divergence in nats per token against GPTQModel on the same checkpoint.
+The GPTQModel translation reference used the Triton GEMM backend.
+The Mistral test used the tokenizer from its documented base model,
+`NickyNicky/experimental-Mistral-1b-V00`. The Gemma 3 test checkpoint uses the
+text-only `gemma3_text` configuration.
+
+All four GEMM checkpoints produced by GPTQModel 7.10.0 converted as saved,
+without tensor renaming. The four GEMV checkpoints converted with the explicit
+loader, also without renaming. The CUDA GEMV tests failed for Qwen2 and TinyLlama.
+Their packed scale tensors have padding. For example, Qwen2's attention input
+width is 896 and its packed scale rows have 8 entries for 7 groups. The current
+CUDA GEMV code divides the input width by the padded row width, giving 112
+for this checkpoint with group size 128.
 
 ## Pass criteria (proposed)
 

@@ -57,22 +57,66 @@ _SUPPORTED_QUANTIZATION = {
 }
 
 
-def _get_awq_quantization_type(quantization_config):
-    # Transformers 5.x renamed AwqConfig.version to format.
-    variant = getattr(quantization_config, "format", None)
-    if variant is None:
-        variant = quantization_config.version
-    return _SUPPORTED_QUANTIZATION.get(variant)
-
-
 _MODEL_LOADERS = {}
+
+
+def _quantization_field(config, name, default=None):
+    if isinstance(config, dict):
+        return config.get(name, default)
+    return getattr(config, name, default)
+
+
+def _get_awq_quantization_type(config):
+    # Transformers 5 exposes the packed layout as format. Older releases use
+    # version for the same value.
+    layout = _quantization_field(config, "format") or _quantization_field(
+        config, "version"
+    )
+    return _SUPPORTED_QUANTIZATION.get(layout)
+
+
+def _get_awq_config(model_config):
+    config = getattr(model_config, "quantization_config", None)
+    if config is None and hasattr(model_config, "get_text_config"):
+        config = getattr(model_config.get_text_config(), "quantization_config", None)
+    if _quantization_field(config, "quant_method") != "awq":
+        return None
+
+    quant_type = _get_awq_quantization_type(config)
+    if quant_type is None:
+        raise ValueError("CTranslate2 AWQ conversion supports GEMM and GEMV layouts")
+
+    bits = _quantization_field(config, "bits")
+    group_size = _quantization_field(config, "group_size")
+    if bits != 4 or type(group_size) is not int or group_size <= 0:
+        raise ValueError("AWQ requires 4-bit weights and a positive group size")
+    if not _quantization_field(config, "zero_point", True):
+        raise ValueError("CTranslate2 AWQ conversion requires packed zero points")
+
+    return quant_type, bits, group_size
+
+
+def _check_awq_load(loading_info):
+    # GPTQModel may supply this auxiliary format marker separately.
+    ignored_suffix = ".qzeros_format"
+    problems = []
+    for field in ("missing_keys", "unexpected_keys", "mismatched_keys"):
+        entries = sorted(
+            str(entry)
+            for entry in loading_info.get(field, ())
+            if not (isinstance(entry, str) and entry.endswith(ignored_suffix))
+        )
+        if entries:
+            problems.append(f"{field}: {', '.join(entries[:8])} ({len(entries)} total)")
+    if problems:
+        raise ValueError("Could not load AWQ checkpoint: " + "; ".join(problems))
 
 
 def register_loader(config_name):
     """Registers a model loader for this configuration name."""
 
     def decorator(cls):
-        _MODEL_LOADERS[config_name] = cls()
+        _MODEL_LOADERS[config_name] = cls
         return cls
 
     return decorator
@@ -199,15 +243,17 @@ class TransformersConverter(Converter):
             )
 
             config_name = config.__class__.__name__
-            loader = _MODEL_LOADERS.get(config_name)
+            loader_class = _MODEL_LOADERS.get(config_name)
 
-            if loader is None:
+            if loader_class is None:
                 raise ValueError(
                     "No conversion is registered for the model configuration %s "
                     "(supported configurations are: %s)"
                     % (config_name, ", ".join(sorted(_MODEL_LOADERS.keys())))
                 )
 
+            loader = loader_class()
+            awq_config = _get_awq_config(config)
             model_class = getattr(transformers, loader.architecture_name)
             if hasattr(loader, "get_model_class"):
                 model_class = loader.get_model_class(config, model_class)
@@ -233,9 +279,21 @@ class TransformersConverter(Converter):
             if self._trust_remote_code:
                 kwargs["trust_remote_code"] = self._trust_remote_code
 
+            if awq_config is not None:
+                if self._activation_scales:
+                    raise ValueError("Activation smoothing requires unpacked weights")
+                # Transformers 5's AWQ loader uses GPTQModel. Import it before
+                # Transformers enters its meta-device initialization context.
+                if int(transformers.__version__.split(".", 1)[0]) >= 5:
+                    import gptqmodel  # noqa: F401
+                kwargs["output_loading_info"] = True
+
             model = self.load_model(
                 model_class, self._model_name_or_path, **kwargs, **extra_kwargs
             )
+            if awq_config is not None:
+                model, loading_info = model
+                _check_awq_load(loading_info)
 
             tokenizer_kwargs = {}
             if self._trust_remote_code:
@@ -248,7 +306,7 @@ class TransformersConverter(Converter):
                 **tokenizer_kwargs,
             )
 
-            spec = loader(model, tokenizer)
+            spec = loader(model, tokenizer, awq_config=awq_config)
 
             if self._activation_scales:
                 activation_scales = torch.load(
@@ -301,8 +359,27 @@ class ModelLoader(abc.ABC):
     def get_model_spec(self, model):
         raise NotImplementedError()
 
-    def __call__(self, model, tokenizer):
-        spec = self.get_model_spec(model)
+    _awq_quantization = None
+
+    def __call__(self, model, tokenizer, awq_config=None):
+        if awq_config is None:
+            awq_config = _get_awq_config(model.config)
+        if awq_config is not None:
+            self._awq_quantization = awq_config[0]
+        try:
+            spec = self.get_model_spec(model)
+        finally:
+            self._awq_quantization = None
+
+        if awq_config is not None:
+            quant_type, bits, group_size = awq_config
+            spec.config.add_attribute("quantization_type", quant_type)
+            spec.config.add_attribute("quantization_bits", bits)
+            spec.config.add_attribute("quantization_group_size", group_size)
+
+            if not any(name.endswith("/weight_zero") for name in spec.variables()):
+                raise ValueError("Conversion did not produce any packed AWQ weights")
+
         self.set_config(spec.config, model, tokenizer)
         spec.config.add_attribute("loader", type(self).__name__)
 
@@ -330,15 +407,25 @@ class ModelLoader(abc.ABC):
         spec.beta = module.bias
 
     def set_linear(self, spec, module, quant_type=common_spec.Quantization.CT2):
-        if quant_type == common_spec.Quantization.CT2:
-            spec.weight = module.weight
+        quant_type = self._awq_quantization or quant_type
+        packed = [
+            getattr(module, name, None) for name in ("qweight", "scales", "qzeros")
+        ]
+        if any(tensor is not None for tensor in packed):
+            if quant_type == common_spec.Quantization.CT2 or any(
+                tensor is None for tensor in packed
+            ):
+                raise ValueError(
+                    f"Incomplete or unsupported packed linear layer: {type(module).__name__}"
+                )
+            spec.weight, spec.weight_scale, spec.weight_zero = packed
+            spec._awq_output_axis = (
+                1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
+            )
         else:
-            spec.weight = module.qweight
-            spec.weight_scale = module.scales
-            spec.weight_zero = module.qzeros
-
-        if isinstance(module, transformers.Conv1D):
-            spec.weight = spec.weight.transpose(0, 1)
+            spec.weight = module.weight
+            if isinstance(module, transformers.Conv1D):
+                spec.weight = spec.weight.transpose(0, 1)
         if hasattr(module, "bias") and module.bias is not None:
             spec.bias = module.bias
 
@@ -876,7 +963,7 @@ class BartLoader(ModelLoader):
         spec = transformer_spec.TransformerSpec.from_config(
             (model.config.encoder_layers, model.config.decoder_layers),
             model.config.encoder_attention_heads,
-            pre_norm=model.config.normalize_before,
+            pre_norm=getattr(model.config, "normalize_before", False),
             activation=_SUPPORTED_ACTIVATIONS[model.config.activation_function],
             layernorm_embedding=getattr(model.config, "normalize_embedding", True),
         )
@@ -3074,7 +3161,12 @@ class Gemma4Loader(ModelLoader):
             # Apply the partial-RoPE permutation to Q/K rows of the fused QKV (and
             # the norm gammas); V rows are left untouched (V is not RoPE-rotated).
             if is_full_attn and partial_perm is not None:
-                fused = layer_spec.self_attention.linear[0].weight
+                projection = layer_spec.self_attention.linear[0]
+                if projection._awq_output_axis is not None:
+                    raise ValueError(
+                        "This Gemma 4 rotary permutation requires unpacked weights"
+                    )
+                fused = projection.weight
                 q_rows = split_layers[0].weight.shape[0]
                 k_rows = split_layers[1].weight.shape[0]
                 qk = fused[: q_rows + k_rows].view(-1, ghd, fused.shape[1])
@@ -3943,32 +4035,11 @@ class Phi3Loader(ModelLoader):
             if None not in factors:
                 self.set_rotary_embeddings(layer_spec.self_attention, *factors)
 
-            # Handle gate_up_proj differently for AWQ vs regular models
-            if quant_type == common_spec.Quantization.CT2:
-                gate_proj, up_proj = layer.mlp.gate_up_proj.weight.chunk(2, dim=0)
-                layer_spec.ffn.linear_0.weight = gate_proj
-                layer_spec.ffn.linear_0_noact.weight = up_proj
-            else:
-                # AWQ: chunk qweight, scales, and qzeros. GEMM stores the output
-                # features on axis 1; GEMV stores them on axis 0.
-                chunk_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                gate_qweight, up_qweight = layer.mlp.gate_up_proj.qweight.chunk(
-                    2, dim=chunk_dim
-                )
-                gate_scales, up_scales = layer.mlp.gate_up_proj.scales.chunk(
-                    2, dim=chunk_dim
-                )
-                gate_qzeros, up_qzeros = layer.mlp.gate_up_proj.qzeros.chunk(
-                    2, dim=chunk_dim
-                )
-
-                layer_spec.ffn.linear_0.weight = gate_qweight
-                layer_spec.ffn.linear_0.weight_scale = gate_scales
-                layer_spec.ffn.linear_0.weight_zero = gate_qzeros
-
-                layer_spec.ffn.linear_0_noact.weight = up_qweight
-                layer_spec.ffn.linear_0_noact.weight_scale = up_scales
-                layer_spec.ffn.linear_0_noact.weight_zero = up_qzeros
+            gate_up = common_spec.LinearSpec()
+            self.set_linear(gate_up, layer.mlp.gate_up_proj, quant_type=quant_type)
+            utils.split_linear(
+                gate_up, [layer_spec.ffn.linear_0, layer_spec.ffn.linear_0_noact]
+            )
 
             self.set_linear(
                 layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type

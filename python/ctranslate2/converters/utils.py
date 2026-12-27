@@ -11,6 +11,13 @@ def fuse_linear(spec, layers):
     if not layers:
         raise ValueError("Cannot fuse linear layers: at least one layer is required")
 
+    awq_axis = layers[0]._awq_output_axis
+    if any(layer._awq_output_axis != awq_axis for layer in layers):
+        raise ValueError("Cannot fuse linear layers with different weight layouts")
+    if awq_axis is not None:
+        fuse_linear_prequant(spec, layers, awq_axis)
+        return
+
     if isinstance(layers[0].weight, np.ndarray):
         concatenate = np.concatenate
     else:
@@ -42,6 +49,7 @@ def fuse_linear(spec, layers):
 def fuse_linear_prequant(spec, layers, axis):
     if not layers:
         raise ValueError("Cannot fuse linear layers: at least one layer is required")
+    spec._awq_output_axis = axis
     params = ["weight", "weight_scale", "weight_zero"]
     if isinstance(layers[0].weight, np.ndarray):
         concatenate = np.concatenate
@@ -76,6 +84,32 @@ def fuse_linear_prequant(spec, layers, axis):
                 for layer in layers
             ]
         )
+
+
+def split_linear(spec, layers):
+    if not layers:
+        raise ValueError("Cannot split a linear layer without destinations")
+
+    awq_axis = spec._awq_output_axis
+    axis = 0 if awq_axis is None else awq_axis
+    params = (
+        ("weight",) if awq_axis is None else ("weight", "weight_scale", "weight_zero")
+    )
+    for param in params:
+        tensor = getattr(spec, param)
+        if tensor.shape[axis] % len(layers):
+            raise ValueError("Linear split must align with the packed output axis")
+        if isinstance(tensor, np.ndarray):
+            parts = np.split(tensor, len(layers), axis=axis)
+        else:
+            parts = tensor.tensor_split(len(layers), dim=axis)
+        for layer, part in zip(layers, parts):
+            setattr(layer, param, part)
+            layer._awq_output_axis = awq_axis
+
+    if spec.has_bias():
+        for layer, bias in zip(layers, spec.bias.reshape(len(layers), -1)):
+            layer.bias = bias
 
 
 def permute_for_sliced_rotary(weight, num_heads, rotary_dim=None):

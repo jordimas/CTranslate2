@@ -43,6 +43,7 @@ class LayerNormSpec(model_spec.LayerSpec):
 
 class LinearSpec(model_spec.LayerSpec):
     def __init__(self):
+        self._awq_output_axis = None
         self.weight = None
         self.weight_scale = model_spec.OPTIONAL
         self.weight_zero = model_spec.OPTIONAL

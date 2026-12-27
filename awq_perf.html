@@ -28,20 +28,25 @@
   <main>
     <h1>CTranslate2 AWQ performance benchmarks</h1>
     <nav aria-label="Benchmarks">
+      <a href="#old-reference">Old reference</a> ·
       <a href="#dolly">Dolly 15K workload</a> ·
-      <a href="#cpu">CPU results</a> ·
       <a href="#gemma">Gemma 3 1B benchmark session</a> ·
       <a href="#problems">Problems</a>
     </nav>
 
-    <h2 id="dolly">Dolly 15K workload on Tesla T4</h2>
+    <section aria-labelledby="old-reference">
+    <h2 id="old-reference">Old reference</h2>
+    <p>See the <a href="gptqmodel_test/gptqmodel_test_plan_results.html#old-reference">archived CUDA and ROCm translation benchmarks</a>
+      for BLEU scores, throughput and sample translations.</p>
+
+    <h3 id="dolly">Dolly 15K workload on Tesla T4</h3>
     <p>The benchmark used 96 human-written requests from a pinned revision of Dolly 15K, with 32 each
       at 16–128, 129–511, and 512–1,024 input tokens after applying the chat template.
       Tasks included open questions, brainstorming, summarization, and extraction, with source
       text provided as needed.
       <a href="https://huggingface.co/datasets/databricks/databricks-dolly-15k/tree/bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a">Pinned Dolly 15K dataset</a></p>
 
-    <h3>Models</h3>
+    <h4>Models</h4>
     <p>All three AWQ INT4 checkpoints use GEMM packing,
       group size 128, and zero points.</p>
     <ul>
@@ -55,7 +60,7 @@
       <a href="https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/tree/a09a35458c702b33eeacc393d103063234e8bc28">Qwen2.5</a>, and
       <a href="https://huggingface.co/Qwen/Qwen3-8B/tree/b968826d9c46dd6066d109eabc6255188de91218">Qwen3</a>.</p>
 
-    <h3>Method</h3>
+    <h4>Method</h4>
     <p>The AWQ runs used stock CTranslate2 master at <code>968caf27</code>, the same build
       with the CUDA <code>Sum(0)</code> patch, vLLM AWQ Marlin, LMDeploy TurboMind, and GPTQModel.
       All AWQ engines shared weights. All configurations used the same prompt and stop
@@ -78,7 +83,7 @@
       <a href="https://github.com/ggml-org/llama.cpp/commit/2ed8d0971bdc7b488dd58d21fd6ce1a0dc2b5737">llama.cpp 2ed8d097</a> ·
       <a href="tools/benchmark/llama_cpp_int4.py">Benchmark adapter</a></p>
 
-    <h3>Results</h3>
+    <h4>Results</h4>
     <div class="table-scroll">
       <table>
         <caption>Dolly 15K throughput in output tokens/s
@@ -169,7 +174,7 @@
       <code>.cache/gemma-3-1b-bench/real-workload/t4-gptqmodel-dolly96/</code>. The llama.cpp logs are in
       <code>.cache/gemma-3-1b-bench/real-workload/t4-llamacpp-dolly96/</code>.</p>
 
-    <h3>Batch scaling on the T4</h3>
+    <h4>Batch scaling on the T4</h4>
     <p>On Qwen2.5 7B, bursts of eight increased throughput by 3.0× for stock CT2
       AWQ, 3.1× for patched CT2 AWQ, and 2.8× for CT2 INT8. Patched AWQ reached
       69.9 output tokens/s, ahead of CT2 INT8 at 55.3. The scaling limit affects
@@ -179,7 +184,7 @@
     <p>To isolate the cost, measure CT2 at batch sizes 1, 2, 4, and 8 with fixed
       prompt and output lengths, recording prefill and decode separately.</p>
 
-    <h3>CUDA kernel follow-ups from llama.cpp</h3>
+    <h4>CUDA kernel follow-ups from llama.cpp</h4>
     <ul>
       <li>Prototype W4A8 on the T4. Quantize activations to INT8 on the GPU and
         multiply directly from packed AWQ weights, applying the group scales and
@@ -193,88 +198,7 @@
         <a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-cuda/mmq.cuh">llama.cpp Stream-K</a></li>
     </ul>
 
-
-    <section id="cpu" aria-labelledby="cpu-title">
-    <h2 id="cpu-title">Dolly 15K workload on AMD Ryzen AI MAX+ PRO 395</h2>
-    <p>Run on 26 December 2026 with 16 physical cores, the experimental oneDNN AWQ path and
-      <code>int8_float32</code> as the INT8 baseline. Each prompt-length band had 60 seconds per
-      batch size, so most of the 96 requests were never completed and small differences are noise.
-      Another process using about 100 GB of memory was running on the host.
-      The address-space cap was 14 GiB, except 20 GiB for Qwen3 8B INT8, which did not fit in 14 GiB.</p>
-    <h3>Results</h3>
-    <div class="table-scroll">
-      <table>
-        <caption>Dolly 15K throughput in output tokens/s</caption>
-        <thead>
-          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">CT2 AWQ stock</th><th scope="col">CT2 AWQ patched (vs CT2 INT8)</th><th scope="col">CT2 INT8</th><th scope="col">vLLM Marlin</th><th scope="col">TurboMind</th><th scope="col">GPTQModel AWQ</th><th scope="col">llama.cpp Q4_K_M</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>—</td><td>2.13 (+0%)</td><td>2.13</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>—</td><td>2.84 (+0%)</td><td>2.84</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>—</td><td>2.13 (+0%)</td><td>2.13</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>—</td><td>4.40 (+0%)</td><td>4.39</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>—</td><td>4.88 (+1%)</td><td>4.83</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>—</td><td>5.29 (+1%)</td><td>5.26</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p>CT2 AWQ patched is the experimental oneDNN CPU path. Dashes mark engines not run on CPU.</p>
-    <p>The throughput above moves in whole requests, so equal figures mean equal completed work.
-      The table below compares decoding speed on the requests that both precisions completed.</p>
-    <div class="table-scroll">
-      <table>
-        <caption>Decode speed in tokens/s, excluding prefill</caption>
-        <thead>
-          <tr><th scope="col">Model</th><th scope="col">Workload</th><th scope="col">Common requests</th><th scope="col">CT2 AWQ</th><th scope="col">CT2 INT8</th><th scope="col">AWQ vs INT8</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Serial</td><td>3</td><td>3.151</td><td>2.951</td><td>+7%</td></tr>
-          <tr><th scope="row">Llama 3.1 8B</th><td>Bursts of eight</td><td>8</td><td>14.275</td><td>14.739</td><td>-3%</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Serial</td><td>4</td><td>4.125</td><td>4.784</td><td>-14%</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>Bursts of eight</td><td>8</td><td>17.877</td><td>19.988</td><td>-11%</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Serial</td><td>3</td><td>2.882</td><td>3.249</td><td>-11%</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>Bursts of eight</td><td>8</td><td>16.766</td><td>16.773</td><td>-0%</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <details>
-      <summary>Latency, throughput, completion counts, and peak memory</summary>
-    <div class="table-scroll">
-      <table>
-        <caption>Serial</caption>
-        <thead>
-          <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak memory (MiB)</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ</td><td>3</td><td>93</td><td>712.0 / 2177.3 / 8634.9</td><td>40741.9 / 57755.1</td><td>0.017</td><td>2.13</td><td>128</td><td>5463</td></tr>
-          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 INT8</td><td>3</td><td>93</td><td>624.5 / 1708.9 / 3653.6</td><td>46387.9 / 56976.8</td><td>0.017</td><td>2.13</td><td>128</td><td>8587</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ</td><td>4</td><td>92</td><td>525.2 / 2027.8 / 3210.4</td><td>32280.5 / 38299.3</td><td>0.022</td><td>2.84</td><td>128</td><td>5148</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 INT8</td><td>4</td><td>92</td><td>460.2 / 2653.2 / 7936.0</td><td>27351.1 / 46128.6</td><td>0.022</td><td>2.84</td><td>128</td><td>8087</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ</td><td>3</td><td>93</td><td>856.5 / 3004.6 / 3789.0</td><td>44874.9 / 51276.6</td><td>0.017</td><td>2.13</td><td>128</td><td>5774</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>3</td><td>93</td><td>505.8 / 5515.3 / 3678.2</td><td>47231.2 / 53803.6</td><td>0.017</td><td>2.13</td><td>128</td><td>8854</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="table-scroll">
-      <table>
-        <caption>Bursts of eight</caption>
-        <thead>
-          <tr><th scope="col">Model</th><th scope="col">Engine</th><th scope="col">Completed</th><th scope="col">Missing</th><th scope="col">First token short / medium / long (ms)</th><th scope="col">Completion p50 / p95 (ms)</th><th scope="col">Requests/s</th><th scope="col">Output tokens/s</th><th scope="col">Median output tokens</th><th scope="col">Peak memory (MiB)</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 AWQ</td><td>8</td><td>88</td><td>2433.8 / 24774.0 / 27374.4</td><td>57906.0 / 57906.0</td><td>0.044</td><td>4.40</td><td>128</td><td>10354</td></tr>
-          <tr><th scope="row">Llama 3.1 8B</th><td>CT2 INT8</td><td>8</td><td>88</td><td>2546.6 / 24195.3 / 24102.6</td><td>56268.8 / 56268.8</td><td>0.044</td><td>4.39</td><td>128</td><td>13694</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 AWQ</td><td>8</td><td>88</td><td>3200.4 / 24721.5 / 35405.4</td><td>51130.9 / 51130.9</td><td>0.044</td><td>4.88</td><td>128</td><td>9503</td></tr>
-          <tr><th scope="row">Qwen2.5 7B</th><td>CT2 INT8</td><td>8</td><td>88</td><td>2110.4 / 25072.4 / 31661.2</td><td>45160.0 / 45160.0</td><td>0.044</td><td>4.83</td><td>128</td><td>12753</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>CT2 AWQ</td><td>8</td><td>88</td><td>2624.0 / 29555.6 / 44259.3</td><td>59371.4 / 59371.4</td><td>0.044</td><td>5.29</td><td>128</td><td>11345</td></tr>
-          <tr><th scope="row">Qwen3 8B</th><td>CT2 INT8</td><td>8</td><td>88</td><td>1743.4 / 30140.0 / 45077.5</td><td>57941.6 / 57941.6</td><td>0.044</td><td>5.26</td><td>128</td><td>14646</td></tr>
-        </tbody>
-      </table>
-    </div>
-    </details>
-    </section>
-
-    <h2 id="gemma">Gemma 3 1B benchmark session</h2>
+    <h3 id="gemma">Gemma 3 1B benchmark session</h3>
     <p>Both tokenizers emitted the same 29 IDs for this chat prompt.</p>
     <blockquote>Explain how a heat pump heats a home in winter. Give a concrete example and use plain language.</blockquote>
     <p>Each process had a 60-second cap. The checkpoints were converted before timing.
@@ -283,7 +207,7 @@
       from separate one-token calls. Throughput includes prefill, with model load and
       tokenization timed separately or excluded.</p>
 
-    <h3>Checkpoints</h3>
+    <h4>Checkpoints</h4>
     <ul>
       <li><a href="https://huggingface.co/gaunernst/gemma-3-1b-it-int4-awq/tree/61b0a548ac5c33204e61a759c1b9ea9b91eb4c1c">Gemma 3 1B Instruct AWQ INT4</a>
         uses AutoAWQ GEMM packing, group size 32, and zero points. Its first Q projection
@@ -292,7 +216,7 @@
         was converted to CTranslate2 <code>int8_float16</code>.</li>
     </ul>
 
-    <h3>GPU compatibility and timings</h3>
+    <h4>GPU compatibility and timings</h4>
     <p>The fused CTranslate2 AWQ kernel uses <code>ldmatrix</code> and
       <code>mma.sync.m16n8k8</code> and requires compute capability 7.5 or newer.
       The T4 (7.5) ran both precisions. The L4 (8.9) supports both with a compatible build,
@@ -429,6 +353,8 @@ OMP_NUM_THREADS=4 timeout 60s python .cache/gemma-3-1b-bench/bench.py awq \
 OMP_NUM_THREADS=4 timeout 60s python .cache/gemma-3-1b-bench/bench.py int8 \
   | tee .cache/gemma-3-1b-bench/int8.json</code></pre>
     </details>
+    </section>
+
     <section id="problems" aria-labelledby="problems-title">
     <h2 id="problems-title">Problems</h2>
     <h3>GPTQModel AWQ checkpoints convert without their weights</h3>
@@ -438,20 +364,6 @@ OMP_NUM_THREADS=4 timeout 60s python .cache/gemma-3-1b-bench/bench.py int8 \
       tensors as unexpected and initializes new ones. The converted model returns NaN logits.</p>
     <p>Tested on 27 December 2026 on CPU with Qwen2.5-0.5B-Instruct, AWQ <code>gemm</code>, group size 128,
       Transformers 5.27.1 and Torch 2.16.0.</p>
-    <div class="table-scroll">
-      <table>
-        <caption>CT2 logits after conversion, 79 tokens</caption>
-        <thead>
-          <tr><th scope="col">Checkpoint and reference</th><th scope="col">Same top token</th><th scope="col">KL (nats/token)</th></tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">As saved, vs GPTQModel</th><td>0.0%</td><td>NaN</td></tr>
-          <tr><th scope="row">Names restored, vs GPTQModel</th><td>74.7%</td><td>0.209</td></tr>
-          <tr><th scope="row">Names restored, vs GPTQModel with INT8 activations</th><td>91.1%</td><td>0.012</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p>The CT2 CPU path quantizes activations to INT8, which the last row emulates in GPTQModel.</p>
     <p>Two related failures: conversion raises <code>Tensor.item() cannot be called on meta tensors</code>
       unless <code>gptqmodel</code> is imported first, and CPU inference rejects BF16 AWQ tensors
       (the restored copy was cast to FP32).</p>

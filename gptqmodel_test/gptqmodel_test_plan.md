@@ -138,7 +138,8 @@ build options and translation settings for both AWQ runs.
 
 `translate.py` runs one engine per process. Run `results.py` after each
 evaluation. It writes `gptqmodel_test_plan_results.html` with separate CUDA and ROCm
-tables, read from `results_cuda/` and `results_rocm/`. The CUDA table uses one
+tables, read from `results_cuda/` and `results_rocm/`. The **Old reference** section
+uses `results_cuda_old/` and `results_rocm_old/`. The CUDA table uses one
 row per model with BLEU and tokens per second for CT2 INT8, CT2 AWQ and master AWQ.
 The CT2 AWQ columns also show the percentage change relative to CT2 INT8 for
 each metric when both scores are available and the INT8 baseline is positive.

@@ -1,4 +1,4 @@
-"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results_{cuda,rocm}/*/*.json. Usage: results.py"""
+"""Write gptqmodel_test_plan_results.html from gptqmodel_test/current and archived CUDA and ROCm results. Usage: results.py"""
 import html
 import json
 import sys
@@ -74,7 +74,7 @@ def sample_tables(device, precision):
     first = next(iter(results.values()))
     samples = ""
     for i in range(5):
-        samples += f"<h4>Sentence {i + 1}</h4>\n<table>\n"
+        samples += f"<h5>Sentence {i + 1}</h5>\n<table>\n"
         samples += row(["English", html.escape(first["sources"][i])])
         samples += row(["Reference", html.escape(first["references"][i])])
         for key, name in engines:
@@ -83,9 +83,31 @@ def sample_tables(device, precision):
         samples += "</table>\n"
     return samples
 
-cuda_table, cuda_empty = translation_table(
-    "cuda", [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq"), ("Master AWQ", "ct2-master-awq")])
-rocm_table, rocm_empty = translation_table("rocm", [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq")])
+def benchmarks(archived=False):
+    suffix = "_old" if archived else ""
+    sections = []
+    for device in ("cuda", "rocm"):
+        directory = device + suffix
+        if not any((ROOT / f"results_{directory}").glob("*/*.json")):
+            continue
+        columns = [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq")]
+        if device == "cuda":
+            columns.append(("Master AWQ", "ct2-master-awq"))
+        table, warnings = translation_table(directory, columns)
+        label = "CUDA" if device == "cuda" else "ROCm"
+        sections.append(f"<h3>English to Catalan, {label}</h3>\n{table}{warnings}")
+        if archived and device == "cuda":
+            sections.append("<p>Both AWQ runs used the same GEMM checkpoint with FP16 activations. CT2 INT8 used int8_float16.</p>")
+        elif archived:
+            sections.append("<p>The AMD Radeon 8060S (gfx1151) ran HIP kernels with a 4-bit AWQ GEMM checkpoint and FP16 activations and int8_float16 for CT2 INT8. "
+                            "The master revision used for comparison lacked ROCm AWQ support.</p>")
+        sections.append("<h4>Qwen3-0.6B sample translations</h4>\n" + sample_tables(directory, 16))
+    if not sections:
+        return ""
+    heading = ('<h2 id="old-reference">Old reference</h2>' if archived
+               else '<h2>Current benchmarks</h2>')
+    return "\n".join([heading, *sections]) + "\n"
+
 now = datetime.now(timezone.utc).strftime("%d %B %Y %H:%M UTC")
 (ROOT / "gptqmodel_test_plan_results.html").write_text(f"""<!doctype html>
 <html lang="en">
@@ -108,22 +130,12 @@ th {{ background: #edf2f7; }}
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
 relative to INT8. A dash marks an unavailable result.</p>
-<h2>English to Catalan, CUDA</h2>
-{cuda_table}<p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16.</p>
-{cuda_empty}<h2>English to Catalan, ROCm</h2>
-{rocm_table}<p>AMD Radeon 8060S (gfx1151) integrated GPU. CT2 AWQ compiles the CUDA kernels with HIP: the NVIDIA tensor
-core instructions are replaced by plain multiply-accumulate loops, without AMD matrix instructions. AWQ uses a
-quantized GEMM checkpoint with FP16 tensors. CT2 INT8 uses int8_float16. There is no master AWQ
-column because master does not support AWQ on ROCm.</p>
-{rocm_empty}<h2>Families supported by CT2 and GPTQModel</h2>
+{benchmarks()}<h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
-{family_tables()}<h2>Qwen3-0.6B sample translations</h2>
-<h3>CUDA</h3>
-{sample_tables("cuda", 16)}<h3>ROCm</h3>
-{sample_tables("rocm", 16)}<h2>Open questions</h2>
+{family_tables()}<h2>Open questions</h2>
 <ul>
 <li>Can CTranslate2 share AWQ conversion across model families? <code>ModelLoader.set_linear</code> already copies packed weights, scales, and zero points. A shared path could also validate AWQ metadata, while model loaders would continue to map tensor names and handle fused projections.</li>
 </ul>
-</body>
+{benchmarks(archived=True)}</body>
 </html>
 """)

@@ -14,36 +14,11 @@ th { background: #edf2f7; }
 </head>
 <body>
 <h1>GPTQModel test plan results</h1>
-<p>Last updated 27 December 2026 20:31 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
+<p>Last updated 27 December 2026 20:35 UTC. See the <a href="gptqmodel_test_plan.md">test plan</a> for the test setup and pass criteria.</p>
 <p>All translation tables use the first 200 sentences of FLORES-200 devtest, greedy decoding, at most
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
 relative to INT8. A dash marks an unavailable result.</p>
-<h2>English to Catalan, CUDA</h2>
-<table>
-<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>Master AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th><th>Master AWQ tokens/s</th></tr>
-<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.65</td><td>6.63 <small class="change">(-13.4%)</small></td><td>6.63</td><td>156.4</td><td class="winner" title="Best value">172.1 <small class="change">(+10.1%)</small></td><td>109.2</td></tr>
-<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">10.69</td><td>6.72 <small class="change">(-37.1%)</small></td><td>6.72</td><td>128.9</td><td class="winner" title="Best value">146.8 <small class="change">(+13.9%)</small></td><td>103.3</td></tr>
-<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.38</td><td>13.22 <small class="change">(-1.2%)</small></td><td>13.22</td><td>105.0</td><td class="winner" title="Best value">142.3 <small class="change">(+35.5%)</small></td><td>87.4</td></tr>
-<tr><td>Phi-3-mini-4k-instruct</td><td>16.34</td><td>—</td><td>—</td><td>35.9</td><td>—</td><td>—</td></tr>
-<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.64</td><td>18.72 <small class="change">(-9.3%)</small></td><td>18.72</td><td>98.3</td><td class="winner" title="Best value">115.4 <small class="change">(+17.4%)</small></td><td>70.9</td></tr>
-<tr><td>gemma-4-12B-it</td><td>35.26</td><td>—</td><td>—</td><td>12.1</td><td>—</td><td>—</td></tr>
-</table>
-<p>Both AWQ runs use the same GEMM checkpoint with FP16 activations. CT2 INT8 uses int8_float16.</p>
-<h2>English to Catalan, ROCm</h2>
-<table>
-<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th></tr>
-<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.73</td><td>7.02 <small class="change">(-9.1%)</small></td><td>62.5</td><td class="winner" title="Best value">62.9 <small class="change">(+0.6%)</small></td></tr>
-<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">11.34</td><td>7.84 <small class="change">(-30.9%)</small></td><td>43.0</td><td class="winner" title="Best value">50.7 <small class="change">(+18.0%)</small></td></tr>
-<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">14.91</td><td>13.02 <small class="change">(-12.7%)</small></td><td>29.2</td><td class="winner" title="Best value">44.4 <small class="change">(+52.1%)</small></td></tr>
-<tr><td>Phi-3-mini-4k-instruct</td><td>16.12</td><td>—</td><td>12.1</td><td>—</td></tr>
-<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.27</td><td>19.31 <small class="change">(-4.7%)</small></td><td>34.7</td><td class="winner" title="Best value">38.6 <small class="change">(+11.3%)</small></td></tr>
-<tr><td>gemma-4-12B-it</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-</table>
-<p>AMD Radeon 8060S (gfx1151) integrated GPU. CT2 AWQ compiles the CUDA kernels with HIP: the NVIDIA tensor
-core instructions are replaced by plain multiply-accumulate loops, without AMD matrix instructions. AWQ uses a
-quantized GEMM checkpoint with FP16 tensors. CT2 INT8 uses int8_float16. There is no master AWQ
-column because master does not support AWQ on ROCm.</p>
 <h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 <h3>A. CT2 converts AWQ checkpoints (6 families)</h3>
@@ -86,9 +61,25 @@ column because master does not support AWQ on ROCm.</p>
 <tr><td>CamemBERT</td><td>CamembertDecoderQModel</td><td>no</td><td>To choose</td><td>Not run</td></tr>
 </table>
 </div>
-<h2>Qwen3-0.6B sample translations</h2>
-<h3>CUDA</h3>
-<h4>Sentence 1</h4>
+<h2>Open questions</h2>
+<ul>
+<li>Can CTranslate2 share AWQ conversion across model families? <code>ModelLoader.set_linear</code> already copies packed weights, scales, and zero points. A shared path could also validate AWQ metadata, while model loaders would continue to map tensor names and handle fused projections.</li>
+</ul>
+<h2 id="old-reference">Old reference</h2>
+<h3>English to Catalan, CUDA</h3>
+<table>
+<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>Master AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th><th>Master AWQ tokens/s</th></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.65</td><td>6.63 <small class="change">(-13.4%)</small></td><td>6.63</td><td>156.4</td><td class="winner" title="Best value">172.1 <small class="change">(+10.1%)</small></td><td>109.2</td></tr>
+<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">10.69</td><td>6.72 <small class="change">(-37.1%)</small></td><td>6.72</td><td>128.9</td><td class="winner" title="Best value">146.8 <small class="change">(+13.9%)</small></td><td>103.3</td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">13.38</td><td>13.22 <small class="change">(-1.2%)</small></td><td>13.22</td><td>105.0</td><td class="winner" title="Best value">142.3 <small class="change">(+35.5%)</small></td><td>87.4</td></tr>
+<tr><td>Phi-3-mini-4k-instruct</td><td>16.34</td><td>—</td><td>—</td><td>35.9</td><td>—</td><td>—</td></tr>
+<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.64</td><td>18.72 <small class="change">(-9.3%)</small></td><td>18.72</td><td>98.3</td><td class="winner" title="Best value">115.4 <small class="change">(+17.4%)</small></td><td>70.9</td></tr>
+<tr><td>gemma-4-12B-it</td><td>35.26</td><td>—</td><td>—</td><td>12.1</td><td>—</td><td>—</td></tr>
+</table>
+
+<p>Both AWQ runs used the same GEMM checkpoint with FP16 activations. CT2 INT8 used int8_float16.</p>
+<h4>Qwen3-0.6B sample translations</h4>
+<h5>Sentence 1</h5>
 <table>
 <tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
 <tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
@@ -97,7 +88,7 @@ column because master does not support AWQ on ROCm.</p>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>&quot;Quan es de 4 mesos, mice que no han diabès que usavien a ser diabétics,&quot; ha dit.</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>&quot;Esmentem 4 mesos de mice que són no diabetics que són anteriors a ser diabetics,&quot; aclarà.</td></tr>
 </table>
-<h4>Sentence 2</h4>
+<h5>Sentence 2</h5>
 <table>
 <tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
 <tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
@@ -106,7 +97,7 @@ column because master does not support AWQ on ROCm.</p>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor de medic en Dalhousie University, Halifax, Nova Scotia, i comandant del divisió de medicina i ciència de l&#x27;An Académica Canadian, ha rebut que la investigació és a la seu moment.</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i director de la divisió clínica i científica de l&#x27;Associació Canadiana de Diabetologia, ha avisat que la investigació és still en seu etat d&#x27;aparència.</td></tr>
 </table>
-<h4>Sentence 3</h4>
+<h5>Sentence 3</h5>
 <table>
 <tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
 <tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
@@ -115,7 +106,7 @@ column because master does not support AWQ on ROCm.</p>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>He s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclarir que no s&#x27;ha deu aclar</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Aquesta és una resposta que respondi solament la traducció del text.</td></tr>
 </table>
-<h4>Sentence 4</h4>
+<h5>Sentence 4</h5>
 <table>
 <tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
 <tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
@@ -124,7 +115,7 @@ column because master does not support AWQ on ROCm.</p>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Sara Danius, jefe de la comunitat Nobel per la literatura, a la Acadèmia de Sverige, ha publicat a la radio Sveriges Radio, el comitat, que no pote afrontar Bob Dylan directament per a l&#x27;any 2016, i ha abandonat aquesta intent.</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Sara Danius, senadora del comitè Nobel per la literatura al Academy de Sverige, publicà en un programa de radio en Sverige el 1 de març, el comitè, que no pò retenir la solució directa d&#x27;Bob Dylan per a la reunió Nobel 2016 en literatura, ha abandonat els seus esforços.</td></tr>
 </table>
-<h4>Sentence 5</h4>
+<h5>Sentence 5</h5>
 <table>
 <tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
 <tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
@@ -133,45 +124,55 @@ column because master does not support AWQ on ROCm.</p>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dusius ha dit: &quot;Aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, aixi, a</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Danius ha dit: &quot;Així ara no fa més que fer-ho. He lluitat i emis emails a l&#x27;únic collaborador de l&#x27;any i he receu resents respostes.&quot;</td></tr>
 </table>
-<h3>ROCm</h3>
-<h4>Sentence 1</h4>
+
+<h3>English to Catalan, ROCm</h3>
+<table>
+<tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td class="winner" title="Best value">7.73</td><td>7.02 <small class="change">(-9.1%)</small></td><td>62.5</td><td class="winner" title="Best value">62.9 <small class="change">(+0.6%)</small></td></tr>
+<tr><td>Qwen3-0.6B</td><td class="winner" title="Best value">11.34</td><td>7.84 <small class="change">(-30.9%)</small></td><td>43.0</td><td class="winner" title="Best value">50.7 <small class="change">(+18.0%)</small></td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td class="winner" title="Best value">14.91</td><td>13.02 <small class="change">(-12.7%)</small></td><td>29.2</td><td class="winner" title="Best value">44.4 <small class="change">(+52.1%)</small></td></tr>
+<tr><td>Phi-3-mini-4k-instruct</td><td>16.12</td><td>—</td><td>12.1</td><td>—</td></tr>
+<tr><td>gemma-3-1b-it</td><td class="winner" title="Best value">20.27</td><td>19.31 <small class="change">(-4.7%)</small></td><td>34.7</td><td class="winner" title="Best value">38.6 <small class="change">(+11.3%)</small></td></tr>
+<tr><td>gemma-4-12B-it</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+</table>
+
+<p>The AMD Radeon 8060S (gfx1151) ran HIP kernels with a 4-bit AWQ GEMM checkpoint and FP16 activations and int8_float16 for CT2 INT8. The master revision used for comparison lacked ROCm AWQ support.</p>
+<h4>Qwen3-0.6B sample translations</h4>
+<h5>Sentence 1</h5>
 <table>
 <tr><td>English</td><td>&quot;We now have 4-month-old mice that are non-diabetic that used to be diabetic,&quot; he added.</td></tr>
 <tr><td>Reference</td><td>Ara tenim ratolins de quatre mesos que no són diabètics, tot i que solien ser-ho, va afegir.</td></tr>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Aquestes mice, de 4 mesos, que no són diabetics, que eran diabetics, responden.</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>&quot;Es tenim 4 mesos de mice que són no diabetics que usaven a ser diabetics,&quot; ha dit.</td></tr>
 </table>
-<h4>Sentence 2</h4>
+<h5>Sentence 2</h5>
 <table>
 <tr><td>English</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.</td></tr>
 <tr><td>Reference</td><td>El Dr. Ehud Ur, professor de medicina a la Dalhousie University a Halifaix, Nova Escòcia, i catedràtic de la divisió clínica i científica de la Canadian Diabetes Association, ha advertit que la investigació encara es troba en fase inicial.</td></tr>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia, i.e. the Canadian Diabetes Association, warned that the research is still in its early days.</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Dr. Ehud Ur, professor de medicina a Dalhousie University, Halifax, Nova Scotia, i president del divisió clínica i científica de l&#x27;Associació Canadiana de Diabetologia, ha advertit que la investigació és still en seu estat d&#x27;initiatx.</td></tr>
 </table>
-<h4>Sentence 3</h4>
+<h5>Sentence 3</h5>
 <table>
 <tr><td>English</td><td>Like some other experts, he is skeptical about whether diabetes can be cured, noting that these findings have no relevance to people who already have Type 1 diabetes.</td></tr>
 <tr><td>Reference</td><td>Comparteix l&#x27;escepticisme d&#x27;altres experts sobre la possibilitat de curar la diabetis, i assenyala que aquests resultats no tenen rellevància en persones que ja tenen diabetis de tipus 1.</td></tr>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>He es skepticat per aquesta diabetes, notificant que aquestes resultats no són relevant per a aquesta diabetes.</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Aquesta es la traducció del teu llatí: &quot;Com això, com això, és skepticisme en aquesta persona, que no pot ser curada, i que aquestes resultats no tenen relevància a aquestes persones que ja tenen diabetes Type 1.&quot;</td></tr>
 </table>
-<h4>Sentence 4</h4>
+<h5>Sentence 4</h5>
 <table>
 <tr><td>English</td><td>On Monday, Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicly announced during a radio program on Sveriges Radio in Sweden the committee, unable to reach Bob Dylan directly about winning the 2016 Nobel Prize in Literature, had abandoned its efforts to reach him.</td></tr>
 <tr><td>Reference</td><td>Dilluns, Sara Danius, secretària permanent del Comitè del Nobel per la Literatura de l&#x27;Acadèmia Sueca, va anunciar públicament a Suècia en un programa de ràdio a la Sveriges Radio que el comitè havia cessat els esforços per localitzar Bob Dylan després de no aconseguir posar-se en contacte directe amb ell arran de la seva victòria del Premi Nobel de la Literatura 2016.</td></tr>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Sara Danius, permanent secretary of the Nobel Committee for Literature at the Swedish Academy, publicà en un programa de radio a Sveriges Radio, a la Monday, el comitè, a la que no pote a Bob Dylan, per a la reunió del 2016, a la pròfeta del Nobel Prize en Literatura, a abandonar aquesta missió.</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Sara Danius, senadora del comité Nobel per la literatura, publicà en un programa de radio en Sveriges Radio, el 1er de març, el comitè, que no poteu contactar directament Bob Dylan per a ganar el Nobel de literatura 2016, ha abandonat els seus esforços per a contactar-lo.</td></tr>
 </table>
-<h4>Sentence 5</h4>
+<h5>Sentence 5</h5>
 <table>
 <tr><td>English</td><td>Danius said, &quot;Right now we are doing nothing. I have called and sent emails to his closest collaborator and received very friendly replies. For now, that is certainly enough.&quot;</td></tr>
 <tr><td>Reference</td><td>Danius va dir: &quot;Ara mateix no estem fent res. He trucat i enviat correus electrònics al seu col·laborador de més confiança i he rebut respostes molt amables. De moment, això és suficient.&quot;</td></tr>
 <tr><td>CT2 AWQ (converted from GPTQModel)</td><td>Diansus aclarà, &quot;Això és això que fa ara. Aquesta no fa nòu. Aquesta he lluitat i em senti emails a l&#x27;any més i recepi aquesta resposta. Per ara, això és cert.&quot;</td></tr>
 <tr><td>CT2 INT8 (int8_float16)</td><td>Danius ha dit: &quot;Això és això que fa ara. He lluitat i emisat emails a l&#x27;únic collaborador de d&#x27;entre nous i he receu respostes molt amables. Per aquest moment, això és tot això que fa.&quot;</td></tr>
 </table>
-<h2>Open questions</h2>
-<ul>
-<li>Can CTranslate2 share AWQ conversion across model families? <code>ModelLoader.set_linear</code> already copies packed weights, scales, and zero points. A shared path could also validate AWQ metadata, while model loaders would continue to map tensor names and handle fused projections.</li>
-</ul>
+
 </body>
 </html>

@@ -170,6 +170,42 @@ The ROCm run compares the same two formats on an AMD GPU with a `-DWITH_HIP=ON`
 build. AWQ checkpoints need FP16 tensors (`rename.py INPUT OUTPUT float16`):
 `python gptqmodel_test/benchmark_cuda.py build/gptq-rocm --device rocm`.
 
+### Paired ROCm performance trials
+
+Use three fresh rounds per model to compare the original HIP reduction with
+the eight-slice FP16 sum. Keep the earlier Run 1 and Run 2 measurements
+separate. They used different builds and had different background workloads.
+
+Use the same GPU, compiler flags, checkpoints, prompts, decoding settings and
+200 sentences in every round. Prepare checkpoints first and keep other GPU
+workloads idle. Run one fresh process per measurement with the warm-up in
+`translate.py`. Include every model with both prepared AWQ GEMM and INT8
+checkpoints. Run the INT8 control on the optimized build.
+
+| Round | First | Second | Third |
+|---|---|---|---|
+| 1 | Original AWQ | Optimized AWQ | INT8 |
+| 2 | Optimized AWQ | INT8 | Original AWQ |
+| 3 | INT8 | Original AWQ | Optimized AWQ |
+
+Pass the two directories containing `libctranslate2.so.4` in baseline-first order.
+
+```bash
+python gptqmodel_test/rocm_trials.py build/gptq-rocm build/baseline build/awq-hip
+```
+
+The runner saves each result in `results_rocm_trials/<model>/<round>/` and
+updates the HTML after each measurement. Rerun the command to resume with
+unchanged inputs. Archive the trial directory before changing any inputs.
+
+Report mean throughput and sample standard deviation (divisor `n - 1`)
+across the three complete runs of each variant. For each pair, calculate
+`100 * (optimized tokens/s / baseline tokens/s - 1)`. Report the mean of
+these three changes and their sample standard deviation in percentage points.
+Check BLEU and compare every AWQ hypothesis within each pair. Investigate
+any output changes. If the speed changes vary in sign or are comparable to
+their standard deviation, collect more rounds before claiming an improvement.
+
 ## Running on a CUDA machine
 
 Build CTranslate2 with `WITH_CUDA=ON`, install the Python package, then run

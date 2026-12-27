@@ -1,11 +1,12 @@
 """Write gptqmodel_test_plan_results.html from gptqmodel_test/current and archived CUDA and ROCm results. Usage: results.py"""
 import html
 import json
-import sys
+import statistics
 from datetime import datetime, timezone
 from pathlib import Path
 
 from benchmark_cuda import supported_repos
+from rocm_trials import OUTPUT as TRIALS, VARIANTS
 
 ROOT = Path(__file__).resolve().parent
 engine_keys = ("hf", "gptqmodel", "ct2-awq", "ct2-int8", "ct2-master-awq")
@@ -68,6 +69,91 @@ def translation_table(device, columns):
         table += row(metrics, winners=winners)
     return f"<table>\n{table}</table>\n", empty_outputs, run_counts
 
+def rocm_trials():
+    manifest = TRIALS / "manifest.json"
+    if not manifest.exists():
+        return ""
+    setup = json.loads(manifest.read_text())
+    rounds = setup["rounds"]
+    table = row(["Model", "Rounds", "Original AWQ", "Optimized AWQ", "INT8",
+                 "Paired change", "AWQ BLEU (original / optimized)", "Changed translations"], "th")
+
+    def summary(values):
+        if not values:
+            return "—"
+        mean = f"{statistics.mean(values):.1f}"
+        return mean if len(values) == 1 else f"{mean} ± {statistics.stdev(values):.1f}"
+
+    for model in setup["models"]:
+        speeds = {key: [] for key in VARIANTS}
+        changes, before, after = [], [], []
+        changed = count = 0
+        for i in range(1, rounds + 1):
+            folder = TRIALS / model / str(i)
+            paths = {key: folder / f"{key}.json" for key in VARIANTS}
+            if not all(path.is_file() for path in paths.values()):
+                continue
+            data = {key: json.loads(path.read_text()) for key, path in paths.items()}
+            a, b = data["baseline"], data["optimized"]
+            for key, result in data.items():
+                if result["sources"] != a["sources"] or result["references"] != a["references"]:
+                    raise ValueError(f"Different test sets for {model} round {i}")
+                speeds[key].append(result["tokens_per_second"])
+            changes.append(100 * (b["tokens_per_second"] / a["tokens_per_second"] - 1))
+            before.append(a["bleu"])
+            after.append(b["bleu"])
+            changed += sum(x != y for x, y in zip(a["hypotheses"], b["hypotheses"], strict=True))
+            count += len(a["hypotheses"])
+        table += row([html.escape(model), f"{len(changes)} / {rounds}",
+                      *(summary(speeds[key]) for key in VARIANTS),
+                      summary(changes) + "%" if changes else "—",
+                      f"{statistics.mean(before):.2f} / {statistics.mean(after):.2f}" if before else "—",
+                      f"{changed} / {count}" if count else "—"])
+    return f"""<h3 id="rocm-trials">Paired ROCm trials</h3>
+<p>Only complete rounds count. Throughput is mean tokens/s ± sample standard deviation.
+Paired change is the mean AWQ speed change per round, with variation in percentage points.
+Standard deviations appear after two rounds. The earlier Run 1 and Run 2 are excluded.</p>
+<div style="overflow-x: auto"><table>
+{table}</table></div>"""
+
+def rocm_comparison():
+    second = ROOT / "results_rocm_run2"
+    table = row(["Model", "Format", "Run 1 BLEU", "Run 2 BLEU",
+                 "Run 1 tokens/s", "Run 2 tokens/s", "Speed change",
+                 "Changed translations"], "th")
+    complete = total = 0
+    for repo in supported_repos():
+        model = repo.rsplit("/", 1)[-1]
+        before = read_results(ROOT / "results_rocm" / model)
+        after = read_results(second / model)
+        for engine, label in (("ct2-int8", "INT8"), ("ct2-awq", "AWQ")):
+            if engine not in before:
+                continue
+            total += 1
+            first = before[engine]
+            speed = first["tokens_per_second"]
+            cells = [html.escape(model), label, f'{first["bleu"]:.2f}', "—",
+                     f"{speed:.1f}", "—", "—", "—"]
+            if engine in after:
+                current = after[engine]
+                if (first["sources"] != current["sources"]
+                        or first["references"] != current["references"]):
+                    raise ValueError(f"Different test sets for {model} {label}")
+                complete += 1
+                changed = sum(a != b for a, b in zip(first["hypotheses"],
+                                                      current["hypotheses"], strict=True))
+                cells[3] = f'{current["bleu"]:.2f}'
+                cells[5] = f'{current["tokens_per_second"]:.1f}'
+                cells[6] = f'{100 * (current["tokens_per_second"] / speed - 1):+.1f}%'
+                cells[7] = f'{changed} / {len(first["hypotheses"])}'
+            table += row(cells)
+    return f"""<h3 id="rocm-run-2">ROCm Run 2 vs Run 1</h3>
+<p><strong>{complete} of {total} evaluations complete.</strong> Run 2 enables the eight-slice FP16 sum on the Radeon 8060S.
+Speed change compares each format with its own Run 1 throughput. INT8 serves as a control.
+Some Run 1 measurements overlapped with checkpoint preparation and validation.</p>
+<div style="overflow-x: auto"><table>
+{table}</table></div>"""
+
 def sample_tables(device, precision):
     engines = [("hf", f"Transformers, unquantized (FP{precision})"), ("gptqmodel", "GPTQModel AWQ"),
                ("ct2-awq", "CT2 AWQ (converted from GPTQModel)"), ("ct2-int8", f"CT2 INT8 (int8_float{precision})")]
@@ -98,9 +184,14 @@ def benchmarks(archived=False):
             columns.append(("Master AWQ", "ct2-master-awq"))
         table, warnings, run_counts = translation_table(directory, columns)
         label = "CUDA" if device == "cuda" else "ROCm"
+        compare_runs = directory == "rocm" and (ROOT / "results_rocm_run2").is_dir()
+        if compare_runs:
+            label = "ROCm Run 1"
         sections.append(f"<h3>English to Catalan, {label}</h3>\n{table}{warnings}")
         if len(run_counts) == 1 and (runs := max(run_counts)) > 1:
             sections.append(f"<p>Throughput is the median of {runs} fresh-process runs per model and engine.</p>")
+        if compare_runs:
+            sections.append(rocm_comparison())
         if archived and device == "cuda":
             sections.append("<p>Both AWQ runs used the same GEMM checkpoint with FP16 activations. CT2 INT8 used int8_float16.</p>")
         elif archived:
@@ -135,7 +226,7 @@ th {{ background: #edf2f7; }}
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
 relative to INT8. A dash marks an unavailable result.</p>
-{benchmarks()}<h2>Families supported by CT2 and GPTQModel</h2>
+{rocm_trials()}{benchmarks()}<h2>Families supported by CT2 and GPTQModel</h2>
 <p>CUDA scores are KL divergence in nats per token against GPTQModel on the same checkpoint. The pass threshold is 0.05.</p>
 {family_tables()}<h2>Open questions</h2>
 <ul>

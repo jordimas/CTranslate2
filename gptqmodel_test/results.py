@@ -1,0 +1,59 @@
+"""Write gptqmodel_test_plan_results.html from gptqmodel_test/results/*.json. Run from the repository root."""
+import html
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+root = Path(__file__).resolve().parent / "results"
+engines = [("hf", "Transformers, unquantized (FP32)"), ("gptqmodel", "GPTQModel AWQ"),
+           ("ct2-awq", "CT2 AWQ (converted from GPTQModel)"), ("ct2-int8", "CT2 INT8 (int8_float32)")]
+results = {e: json.loads(p.read_text()) for e, _ in engines if (p := root / f"{e}.json").exists()}
+
+def row(cells, tag="td"):
+    return "<tr>" + "".join(f"<{tag}>{c}</{tag}>" for c in cells) + "</tr>\n"
+
+rows = ""
+for key, name in engines:
+    r = results.get(key)
+    rows += row([name] + ([f"{r['bleu']:.2f}", f"{r['tokens_per_second']:.1f}", r["tokens"], f"{r['seconds']:.0f}"]
+                          if r else ["pending"] * 4))
+samples = ""
+if results:
+    first = next(iter(results.values()))
+    for i in range(5):
+        samples += f"<h3>Sentence {i + 1}</h3>\n<table>\n"
+        samples += row(["English", html.escape(first["sources"][i])])
+        samples += row(["Reference", html.escape(first["references"][i])])
+        for key, name in engines:
+            if key in results:
+                samples += row([name, html.escape(results[key]["hypotheses"][i])])
+        samples += "</table>\n"
+now = datetime.now(timezone.utc).strftime("%d %B %Y %H:%M UTC")
+(root.parent / "gptqmodel_test_plan_results.html").write_text(f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GPTQModel test plan results</title>
+<style>
+body {{ margin: 3rem auto; max-width: 62rem; padding: 0 1rem; font: 1rem/1.55 system-ui, sans-serif; color: #182338; }}
+table {{ width: 100%; border-collapse: collapse; margin: 1rem 0; }}
+th, td {{ padding: .45rem .6rem; border-bottom: 1px solid #d7dfe9; text-align: left; vertical-align: top; }}
+th {{ background: #edf2f7; }}
+</style>
+</head>
+<body>
+<h1>GPTQModel test plan results</h1>
+<p>Last updated {now}. Plan: <code>gptqmodel_test_plan.md</code>.</p>
+<h2>English to Catalan, Qwen3-0.6B, CPU</h2>
+<p>First 200 sentences of FLORES-200 devtest, greedy decoding, at most 128 new tokens, one sentence at a time,
+16 threads on an AMD Ryzen AI MAX+ PRO 395. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
+tokens over total generation time, including prompt processing.</p>
+<table>
+{row(["Engine", "BLEU", "Tokens/s", "Output tokens", "Time (s)"], "th")}{rows}</table>
+<p>CT2 AWQ uses the experimental oneDNN CPU path, with FP32 embeddings and output head and a checkpoint whose
+tensor names were restored after GPTQModel renamed them. CT2 INT8 quantizes the whole model.</p>
+<h2>Sample translations</h2>
+{samples or "<p>No results yet.</p>"}
+</body>
+</html>
+""")

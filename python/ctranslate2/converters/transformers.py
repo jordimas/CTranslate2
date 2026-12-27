@@ -4595,12 +4595,7 @@ class T5GemmaLoader(ModelLoader):
 
         self.set_encoder(spec.encoder, model.model.encoder, encoder_config)
 
-        self.set_decoder(
-            spec.decoder,
-            model.model.decoder,
-            decoder_config,
-            common_spec.Quantization.CT2,
-        )
+        self.set_decoder(spec.decoder, model.model.decoder, decoder_config)
 
         # Tie_word_embeddings
         self.set_linear(spec.decoder.projection, model.model.decoder.embed_tokens)

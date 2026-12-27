@@ -23,6 +23,28 @@ def test_norm_unit_offset_is_added_in_float32(loader_name, dtype):
     )
 
 
+def test_t5gemma_converts_dense_model():
+    tf = pytest.importorskip("transformers", minversion="4.55")
+    if not hasattr(tf, "T5GemmaForConditionalGeneration"):
+        pytest.skip("Transformers has no T5Gemma model")
+
+    from ctranslate2.converters.transformers import T5GemmaLoader
+
+    side_config = dict(
+        vocab_size=32,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=1,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=8,
+        layer_types=["full_attention"],
+    )
+    config = tf.T5GemmaConfig(encoder=dict(side_config), decoder=dict(side_config))
+    spec = T5GemmaLoader().get_model_spec(tf.T5GemmaForConditionalGeneration(config))
+    assert spec.decoder.layer[0].self_attention.linear[0].weight.shape == (64, 32)
+
+
 @pytest.fixture(scope="module")
 def source_model():
     torch = pytest.importorskip("torch")

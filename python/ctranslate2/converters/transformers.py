@@ -57,22 +57,68 @@ _SUPPORTED_QUANTIZATION = {
 }
 
 
-def _get_awq_quantization_type(quantization_config):
-    # Transformers 5.x renamed AwqConfig.version to format.
-    variant = getattr(quantization_config, "format", None)
-    if variant is None:
-        variant = quantization_config.version
-    return _SUPPORTED_QUANTIZATION.get(variant)
-
-
 _MODEL_LOADERS = {}
+
+
+def _quantization_field(config, name, default=None):
+    if isinstance(config, dict):
+        return config.get(name, default)
+    return getattr(config, name, default)
+
+
+def _get_awq_quantization_type(config):
+    # Transformers 5 exposes the packed layout as format. Older releases use
+    # version for the same value.
+    layout = _quantization_field(config, "format") or _quantization_field(
+        config, "version"
+    )
+    return _SUPPORTED_QUANTIZATION.get(layout)
+
+
+def _get_awq_config(model_config):
+    config = getattr(model_config, "quantization_config", None)
+    if config is None and hasattr(model_config, "get_text_config"):
+        config = getattr(model_config.get_text_config(), "quantization_config", None)
+    if _quantization_field(config, "quant_method") != "awq":
+        return None
+    if getattr(model_config, "model_type", None) == "bart":
+        raise NotImplementedError("AWQ conversion is not supported for BART")
+
+    quant_type = _get_awq_quantization_type(config)
+    if quant_type is None:
+        raise ValueError("CTranslate2 AWQ conversion supports GEMM and GEMV layouts")
+
+    bits = _quantization_field(config, "bits")
+    group_size = _quantization_field(config, "group_size")
+    if bits != 4 or type(group_size) is not int or group_size <= 0:
+        raise ValueError("AWQ requires 4-bit weights and a positive group size")
+    if not _quantization_field(config, "zero_point", True):
+        raise ValueError("CTranslate2 AWQ conversion requires packed zero points")
+
+    return quant_type, bits, group_size
+
+
+def _check_awq_load(loading_info):
+    # GPTQModel may supply this auxiliary format marker separately.
+    ignored_suffix = ".qzeros_format"
+    problems = []
+    for field in ("missing_keys", "unexpected_keys", "mismatched_keys"):
+        entries = sorted(
+            str(entry)
+            for entry in loading_info.get(field, ())
+            if not (isinstance(entry, str) and entry.endswith(ignored_suffix))
+        )
+        if entries:
+            problems.append(f"{field}: {', '.join(entries[:8])} ({len(entries)} total)")
+    if problems:
+        raise ValueError("Could not load AWQ checkpoint: " + "; ".join(problems))
 
 
 def register_loader(config_name):
     """Registers a model loader for this configuration name."""
 
     def decorator(cls):
-        _MODEL_LOADERS[config_name] = cls()
+        _MODEL_LOADERS[config_name] = cls
         return cls
 
     return decorator
@@ -199,15 +245,17 @@ class TransformersConverter(Converter):
             )
 
             config_name = config.__class__.__name__
-            loader = _MODEL_LOADERS.get(config_name)
+            loader_class = _MODEL_LOADERS.get(config_name)
 
-            if loader is None:
+            if loader_class is None:
                 raise ValueError(
                     "No conversion is registered for the model configuration %s "
                     "(supported configurations are: %s)"
                     % (config_name, ", ".join(sorted(_MODEL_LOADERS.keys())))
                 )
 
+            loader = loader_class()
+            awq_config = _get_awq_config(config)
             model_class = getattr(transformers, loader.architecture_name)
             if hasattr(loader, "get_model_class"):
                 model_class = loader.get_model_class(config, model_class)
@@ -233,9 +281,21 @@ class TransformersConverter(Converter):
             if self._trust_remote_code:
                 kwargs["trust_remote_code"] = self._trust_remote_code
 
+            if awq_config is not None:
+                if self._activation_scales:
+                    raise ValueError("Activation smoothing requires unpacked weights")
+                # Transformers 5's AWQ loader uses GPTQModel. Import it before
+                # Transformers enters its meta-device initialization context.
+                if int(transformers.__version__.split(".", 1)[0]) >= 5:
+                    import gptqmodel  # noqa: F401
+                kwargs["output_loading_info"] = True
+
             model = self.load_model(
                 model_class, self._model_name_or_path, **kwargs, **extra_kwargs
             )
+            if awq_config is not None:
+                model, loading_info = model
+                _check_awq_load(loading_info)
 
             tokenizer_kwargs = {}
             if self._trust_remote_code:
@@ -248,7 +308,7 @@ class TransformersConverter(Converter):
                 **tokenizer_kwargs,
             )
 
-            spec = loader(model, tokenizer)
+            spec = loader(model, tokenizer, awq_config=awq_config)
 
             if self._activation_scales:
                 activation_scales = torch.load(
@@ -301,8 +361,27 @@ class ModelLoader(abc.ABC):
     def get_model_spec(self, model):
         raise NotImplementedError()
 
-    def __call__(self, model, tokenizer):
-        spec = self.get_model_spec(model)
+    _awq_quantization = None
+
+    def __call__(self, model, tokenizer, awq_config=None):
+        if awq_config is None:
+            awq_config = _get_awq_config(model.config)
+        if awq_config is not None:
+            self._awq_quantization = awq_config[0]
+        try:
+            spec = self.get_model_spec(model)
+        finally:
+            self._awq_quantization = None
+
+        if awq_config is not None:
+            quant_type, bits, group_size = awq_config
+            spec.config.add_attribute("quantization_type", quant_type)
+            spec.config.add_attribute("quantization_bits", bits)
+            spec.config.add_attribute("quantization_group_size", group_size)
+
+            if not any(name.endswith("/weight_zero") for name in spec.variables()):
+                raise ValueError("Conversion did not produce any packed AWQ weights")
+
         self.set_config(spec.config, model, tokenizer)
         spec.config.add_attribute("loader", type(self).__name__)
 
@@ -329,16 +408,25 @@ class ModelLoader(abc.ABC):
         spec.gamma = module.weight
         spec.beta = module.bias
 
-    def set_linear(self, spec, module, quant_type=common_spec.Quantization.CT2):
-        if quant_type == common_spec.Quantization.CT2:
-            spec.weight = module.weight
+    def set_linear(self, spec, module):
+        packed = [
+            getattr(module, name, None) for name in ("qweight", "scales", "qzeros")
+        ]
+        if any(tensor is not None for tensor in packed):
+            if self._awq_quantization is None or any(
+                tensor is None for tensor in packed
+            ):
+                raise ValueError(
+                    f"Incomplete or unsupported packed linear layer: {type(module).__name__}"
+                )
+            spec.weight, spec.weight_scale, spec.weight_zero = packed
+            spec._awq_output_axis = (
+                1 if self._awq_quantization == common_spec.Quantization.AWQ_GEMM else 0
+            )
         else:
-            spec.weight = module.qweight
-            spec.weight_scale = module.scales
-            spec.weight_zero = module.qzeros
-
-        if isinstance(module, transformers.Conv1D):
-            spec.weight = spec.weight.transpose(0, 1)
+            spec.weight = module.weight
+            if isinstance(module, transformers.Conv1D):
+                spec.weight = spec.weight.transpose(0, 1)
         if hasattr(module, "bias") and module.bias is not None:
             spec.bias = module.bias
 
@@ -2408,27 +2496,6 @@ class LlamaLoader(ModelLoader):
                 "original_max_position_embeddings"
             ]
 
-        quantization_config = getattr(model.config, "quantization_config", None)
-        if quantization_config:
-            quant_type = None
-            if quantization_config.quant_method == "awq":
-                quant_type = _get_awq_quantization_type(quantization_config)
-            if quant_type is None:
-                raise NotImplementedError(
-                    "Quantization type '%s' is not yet implemented. "
-                    "The following Quantization types are currently supported: %s"
-                    % (
-                        quantization_config.quant_method,
-                        ", ".join(_SUPPORTED_QUANTIZATION.keys()),
-                    )
-                )
-            quant_group_size = quantization_config.group_size
-            quant_bits = quantization_config.bits
-        else:
-            quant_type = common_spec.Quantization.CT2
-            quant_group_size = None
-            quant_bits = None
-
         spec = transformer_spec.TransformerDecoderModelSpec.from_config(
             num_layers,
             num_heads,
@@ -2443,12 +2510,9 @@ class LlamaLoader(ModelLoader):
             rotary_base=rope_theta,
             original_max_position_embeddings=original_max_position_embeddings,
             num_heads_kv=num_heads_kv,
-            quant_type=quant_type,
-            quant_group_size=quant_group_size,
-            quant_bits=quant_bits,
         )
 
-        self.set_decoder(spec.decoder, model.model, quant_type)
+        self.set_decoder(spec.decoder, model.model)
         self.set_linear(spec.decoder.projection, model.lm_head)
 
         # set extra RoPE parameters for Llama-3.1
@@ -2487,7 +2551,7 @@ class LlamaLoader(ModelLoader):
     def set_layer_norm(self, spec, layer_norm):
         spec.gamma = layer_norm.weight
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         spec.scale_embeddings = False
         self.set_embeddings(spec.embeddings, module.embed_tokens)
         self.set_layer_norm(spec.layer_norm, module.norm)
@@ -2501,38 +2565,19 @@ class LlamaLoader(ModelLoader):
             )
 
             split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-            )
+            self.set_linear(split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(split_layers[1], layer.self_attn.k_proj)
+            self.set_linear(split_layers[2], layer.self_attn.v_proj)
 
-            if quant_type == common_spec.Quantization.CT2:
-                utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
-            else:
-                cc_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                utils.fuse_linear_prequant(
-                    layer_spec.self_attention.linear[0], split_layers, cc_dim
-                )
+            utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
@@ -2605,22 +2650,6 @@ class Gemma3Loader(ModelLoader):
                     for i in range(num_layers)
                 ]
 
-        quantization_config = getattr(text_config, "quantization_config", None)
-        if quantization_config:
-            if quantization_config.quant_method == "awq":
-                quant_type = _get_awq_quantization_type(quantization_config)
-            if quant_type is None:
-                raise NotImplementedError(
-                    "Quantization type '%s' is not yet implemented."
-                    % quantization_config.quant_method
-                )
-            quant_group_size = quantization_config.group_size
-            quant_bits = quantization_config.bits
-        else:
-            quant_type = common_spec.Quantization.CT2
-            quant_group_size = None
-            quant_bits = None
-
         # Create base spec using from_config
         spec = transformer_spec.TransformerDecoderModelSpec.from_config(
             num_layers,
@@ -2639,9 +2668,6 @@ class Gemma3Loader(ModelLoader):
             num_heads_kv=num_heads_kv,
             head_dim=head_dim,
             pre_post_layer_norm=True,
-            quant_type=quant_type,
-            quant_group_size=quant_group_size,
-            quant_bits=quant_bits,
             qk_norm=True,
         )
 
@@ -2676,7 +2702,7 @@ class Gemma3Loader(ModelLoader):
                 layer.self_attention.absolute_window = sliding_window > 0
 
         text_model = getattr(model.model, "language_model", model.model)
-        self.set_decoder(spec.decoder, text_model, quant_type)
+        self.set_decoder(spec.decoder, text_model)
         self.set_linear(spec.decoder.projection, model.lm_head)
         final_softcap = getattr(text_config, "final_logit_softcapping", None)
         if final_softcap is not None and final_softcap > 0:
@@ -2715,7 +2741,7 @@ class Gemma3Loader(ModelLoader):
         spec.gamma = layer_norm.weight
         spec.layer_norm_use_residual = True
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         spec.scale_embeddings = True
         spec.start_from_zero_embedding = False
         self.set_embeddings(spec.embeddings, module.embed_tokens)  # Input
@@ -2746,40 +2772,21 @@ class Gemma3Loader(ModelLoader):
 
             # Set attention projections
             split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-            )
+            self.set_linear(split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(split_layers[1], layer.self_attn.k_proj)
+            self.set_linear(split_layers[2], layer.self_attn.v_proj)
 
-            if quant_type == common_spec.Quantization.CT2:
-                utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
-            else:
-                cc_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                utils.fuse_linear_prequant(
-                    layer_spec.self_attention.linear[0], split_layers, cc_dim
-                )
+            utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
 
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
             # Set FFN weights
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
@@ -2878,22 +2885,6 @@ class Gemma4Loader(ModelLoader):
                 for i in range(num_layers)
             ]
 
-        quantization_config = getattr(text_config, "quantization_config", None)
-        if quantization_config:
-            if quantization_config.quant_method == "awq":
-                quant_type = _get_awq_quantization_type(quantization_config)
-            if quant_type is None:
-                raise NotImplementedError(
-                    "Quantization type '%s' is not yet implemented."
-                    % quantization_config.quant_method
-                )
-            quant_group_size = quantization_config.group_size
-            quant_bits = quantization_config.bits
-        else:
-            quant_type = common_spec.Quantization.CT2
-            quant_group_size = None
-            quant_bits = None
-
         # Build spec with sliding-attention defaults; global layers overridden per-layer below.
         spec = transformer_spec.TransformerDecoderModelSpec.from_config(
             num_layers,
@@ -2913,9 +2904,6 @@ class Gemma4Loader(ModelLoader):
             head_dim=head_dim,
             sliding_window=sliding_window,
             pre_post_layer_norm=True,
-            quant_type=quant_type,
-            quant_group_size=quant_group_size,
-            quant_bits=quant_bits,
             qk_norm=True,
             v_norm=True,
         )
@@ -2963,7 +2951,7 @@ class Gemma4Loader(ModelLoader):
             )
 
         text_model = getattr(model.model, "language_model", model.model)
-        self.set_decoder(spec.decoder, text_model, quant_type)
+        self.set_decoder(spec.decoder, text_model)
         self.set_linear(spec.decoder.projection, model.lm_head)
         return spec
 
@@ -2999,7 +2987,7 @@ class Gemma4Loader(ModelLoader):
         spec.gamma = layer_norm.weight
         # Gemma4 uses output * gamma (ones-initialized), not output * (1 + gamma)
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         spec.scale_embeddings = True
         spec.start_from_zero_embedding = False
         self.set_embeddings(spec.embeddings, module.embed_tokens)
@@ -3048,33 +3036,24 @@ class Gemma4Loader(ModelLoader):
             use_k_as_v = attention_k_eq_v and is_full_attn
 
             split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
+            self.set_linear(split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(split_layers[1], layer.self_attn.k_proj)
             if use_k_as_v:
-                self.set_linear(
-                    split_layers[2], layer.self_attn.k_proj, quant_type=quant_type
-                )
+                self.set_linear(split_layers[2], layer.self_attn.k_proj)
             else:
-                self.set_linear(
-                    split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-                )
+                self.set_linear(split_layers[2], layer.self_attn.v_proj)
 
-            if quant_type == common_spec.Quantization.CT2:
-                utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
-            else:
-                cc_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                utils.fuse_linear_prequant(
-                    layer_spec.self_attention.linear[0], split_layers, cc_dim
-                )
+            utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
 
             # Apply the partial-RoPE permutation to Q/K rows of the fused QKV (and
             # the norm gammas); V rows are left untouched (V is not RoPE-rotated).
             if is_full_attn and partial_perm is not None:
-                fused = layer_spec.self_attention.linear[0].weight
+                projection = layer_spec.self_attention.linear[0]
+                if projection._awq_output_axis is not None:
+                    raise ValueError(
+                        "This Gemma 4 rotary permutation requires unpacked weights"
+                    )
+                fused = projection.weight
                 q_rows = split_layers[0].weight.shape[0]
                 k_rows = split_layers[1].weight.shape[0]
                 qk = fused[: q_rows + k_rows].view(-1, ghd, fused.shape[1])
@@ -3090,18 +3069,11 @@ class Gemma4Loader(ModelLoader):
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             ls = getattr(layer, "layer_scalar", None)
             if ls is not None:
@@ -3132,26 +3104,6 @@ class MistralLoader(ModelLoader):
             model.config, 10_000
         )
 
-        quantization_config = getattr(model.config, "quantization_config", None)
-        if quantization_config:
-            if quantization_config.quant_method == "awq":
-                quant_type = _get_awq_quantization_type(quantization_config)
-            if quant_type is None:
-                raise NotImplementedError(
-                    "Quantization type '%s' is not yet implemented. "
-                    "The following Quantization types are currently supported: %s"
-                    % (
-                        quantization_config.quant_method,
-                        ", ".join(_SUPPORTED_QUANTIZATION.keys()),
-                    )
-                )
-            quant_group_size = quantization_config.group_size
-            quant_bits = quantization_config.bits
-        else:
-            quant_type = common_spec.Quantization.CT2
-            quant_group_size = None
-            quant_bits = None
-
         spec = transformer_spec.TransformerDecoderModelSpec.from_config(
             num_layers,
             num_heads,
@@ -3166,13 +3118,10 @@ class MistralLoader(ModelLoader):
             rotary_base=rope_theta,
             num_heads_kv=num_heads_kv,
             sliding_window=sliding_window,
-            quant_type=quant_type,
-            quant_group_size=quant_group_size,
-            quant_bits=quant_bits,
             head_dim=model.config.head_dim,
         )
 
-        self.set_decoder(spec.decoder, model.model, quant_type=quant_type)
+        self.set_decoder(spec.decoder, model.model)
         self.set_linear(spec.decoder.projection, model.lm_head)
         return spec
 
@@ -3197,7 +3146,7 @@ class MistralLoader(ModelLoader):
     def set_layer_norm(self, spec, layer_norm):
         spec.gamma = layer_norm.weight
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         spec.scale_embeddings = False
         self.set_embeddings(spec.embeddings, module.embed_tokens)
         self.set_layer_norm(spec.layer_norm, module.norm)
@@ -3210,38 +3159,19 @@ class MistralLoader(ModelLoader):
                 layer_spec.ffn.layer_norm, layer.post_attention_layernorm
             )
             split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-            )
+            self.set_linear(split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(split_layers[1], layer.self_attn.k_proj)
+            self.set_linear(split_layers[2], layer.self_attn.v_proj)
 
-            if quant_type == common_spec.Quantization.CT2:
-                utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
-            else:
-                cc_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                utils.fuse_linear_prequant(
-                    layer_spec.self_attention.linear[0], split_layers, cc_dim
-                )
+            utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
@@ -3266,28 +3196,6 @@ class Qwen2Loader(ModelLoader):
             model.config, 10_000
         )
 
-        # Check for AWQ quantization config
-        quantization_config = getattr(model.config, "quantization_config", None)
-        if quantization_config:
-            quant_type = None
-            if quantization_config.quant_method == "awq":
-                quant_type = _get_awq_quantization_type(quantization_config)
-            if quant_type is None:
-                raise NotImplementedError(
-                    "Quantization type '%s' is not yet implemented. "
-                    "The following Quantization types are currently supported: %s"
-                    % (
-                        quantization_config.quant_method,
-                        ", ".join(_SUPPORTED_QUANTIZATION.keys()),
-                    )
-                )
-            quant_group_size = quantization_config.group_size
-            quant_bits = quantization_config.bits
-        else:
-            quant_type = common_spec.Quantization.CT2
-            quant_group_size = None
-            quant_bits = None
-
         spec = transformer_spec.TransformerDecoderModelSpec.from_config(
             num_layers,
             num_heads,
@@ -3301,12 +3209,9 @@ class Qwen2Loader(ModelLoader):
             rotary_scaling_factor=rotary_scaling_factor,
             rotary_base=rope_theta,
             num_heads_kv=num_heads_kv,
-            quant_type=quant_type,
-            quant_group_size=quant_group_size,
-            quant_bits=quant_bits,
         )
 
-        self.set_decoder(spec.decoder, model.model, quant_type)
+        self.set_decoder(spec.decoder, model.model)
         self.set_linear(spec.decoder.projection, model.lm_head)
         return spec
 
@@ -3336,7 +3241,7 @@ class Qwen2Loader(ModelLoader):
     def set_layer_norm(self, spec, layer_norm):
         spec.gamma = layer_norm.weight
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         spec.scale_embeddings = False
         self.set_embeddings(spec.embeddings, module.embed_tokens)
         self.set_layer_norm(spec.layer_norm, module.norm)
@@ -3350,39 +3255,20 @@ class Qwen2Loader(ModelLoader):
             )
 
             split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-            )
+            self.set_linear(split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(split_layers[1], layer.self_attn.k_proj)
+            self.set_linear(split_layers[2], layer.self_attn.v_proj)
 
-            if quant_type == common_spec.Quantization.CT2:
-                utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
-            else:
-                cc_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                utils.fuse_linear_prequant(
-                    layer_spec.self_attention.linear[0], split_layers, cc_dim
-                )
+            utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
 
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
@@ -3409,28 +3295,6 @@ class Qwen3Loader(ModelLoader):
         rotary_scaling_type, rotary_scaling_factor, rope_theta = self.get_rotary_params(
             model.config, 1_000_000
         )
-        # Check for AWQ quantization config
-        quantization_config = getattr(model.config, "quantization_config", None)
-        if quantization_config:
-            quant_type = None
-            if quantization_config.quant_method == "awq":
-                quant_type = _get_awq_quantization_type(quantization_config)
-            if quant_type is None:
-                raise NotImplementedError(
-                    "Quantization type '%s' is not yet implemented. "
-                    "The following Quantization types are currently supported: %s"
-                    % (
-                        quantization_config.quant_method,
-                        ", ".join(_SUPPORTED_QUANTIZATION.keys()),
-                    )
-                )
-            quant_group_size = quantization_config.group_size
-            quant_bits = quantization_config.bits
-        else:
-            quant_type = common_spec.Quantization.CT2
-            quant_group_size = None
-            quant_bits = None
-
         spec = transformer_spec.TransformerDecoderModelSpec.from_config(
             num_layers,
             num_heads,
@@ -3446,12 +3310,9 @@ class Qwen3Loader(ModelLoader):
             num_heads_kv=num_heads_kv,
             head_dim=head_dim,
             qk_norm=True,
-            quant_type=quant_type,
-            quant_group_size=quant_group_size,
-            quant_bits=quant_bits,
         )
 
-        self.set_decoder(spec.decoder, model.model, quant_type)
+        self.set_decoder(spec.decoder, model.model)
         self.set_linear(spec.decoder.projection, model.lm_head)
         return spec
 
@@ -3480,7 +3341,7 @@ class Qwen3Loader(ModelLoader):
     def set_layer_norm(self, spec, layer_norm):
         spec.gamma = layer_norm.weight
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         spec.scale_embeddings = False
         self.set_embeddings(spec.embeddings, module.embed_tokens)
         self.set_layer_norm(spec.layer_norm, module.norm)
@@ -3501,39 +3362,20 @@ class Qwen3Loader(ModelLoader):
             )
 
             split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-            )
+            self.set_linear(split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(split_layers[1], layer.self_attn.k_proj)
+            self.set_linear(split_layers[2], layer.self_attn.v_proj)
 
-            if quant_type == common_spec.Quantization.CT2:
-                utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
-            else:
-                cc_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                utils.fuse_linear_prequant(
-                    layer_spec.self_attention.linear[0], split_layers, cc_dim
-                )
+            utils.fuse_linear(layer_spec.self_attention.linear[0], split_layers)
 
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
@@ -3823,28 +3665,6 @@ class Phi3Loader(ModelLoader):
             rotary_scaling_type = None
             rotary_scaling_factor = 1
 
-        # Check for AWQ quantization config
-        quantization_config = getattr(model.config, "quantization_config", None)
-        if quantization_config:
-            quant_type = None
-            if quantization_config.quant_method == "awq":
-                quant_type = _get_awq_quantization_type(quantization_config)
-            if quant_type is None:
-                raise NotImplementedError(
-                    "Quantization type '%s' is not yet implemented. "
-                    "The following Quantization types are currently supported: %s"
-                    % (
-                        quantization_config.quant_method,
-                        ", ".join(_SUPPORTED_QUANTIZATION.keys()),
-                    )
-                )
-            quant_group_size = quantization_config.group_size
-            quant_bits = quantization_config.bits
-        else:
-            quant_type = common_spec.Quantization.CT2
-            quant_group_size = None
-            quant_bits = None
-
         # Phi-4-mini rotates only part of each head (5.x keeps the factor in rope_scaling).
         partial_rotary_factor = getattr(
             model.config, "partial_rotary_factor", None
@@ -3870,12 +3690,9 @@ class Phi3Loader(ModelLoader):
             original_max_position_embeddings=original_max_position_embeddings,
             max_position_embeddings=max_position_embeddings,
             num_heads_kv=num_heads_kv,
-            quant_type=quant_type,
-            quant_group_size=quant_group_size,
-            quant_bits=quant_bits,
         )
 
-        self.set_decoder(spec.decoder, model.model, quant_type)
+        self.set_decoder(spec.decoder, model.model)
         self.set_linear(spec.decoder.projection, model.lm_head)
         return spec
 
@@ -3910,7 +3727,7 @@ class Phi3Loader(ModelLoader):
             rotary_scaling_short_factor, dtype=torch.float32
         )
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         spec.scale_embeddings = False
         rope_scaling = getattr(module.config, "rope_scaling", None) or {}
         self.set_embeddings(spec.embeddings, module.embed_tokens)
@@ -3927,12 +3744,10 @@ class Phi3Loader(ModelLoader):
             self.set_linear(
                 layer_spec.self_attention.linear[0],
                 layer.self_attn.qkv_proj,
-                quant_type=quant_type,
             )
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
             # The factors are on rotary_emb in older transformers, only in the config in newer ones.
             rotary_emb = getattr(layer.self_attn, "rotary_emb", None)
@@ -3943,36 +3758,13 @@ class Phi3Loader(ModelLoader):
             if None not in factors:
                 self.set_rotary_embeddings(layer_spec.self_attention, *factors)
 
-            # Handle gate_up_proj differently for AWQ vs regular models
-            if quant_type == common_spec.Quantization.CT2:
-                gate_proj, up_proj = layer.mlp.gate_up_proj.weight.chunk(2, dim=0)
-                layer_spec.ffn.linear_0.weight = gate_proj
-                layer_spec.ffn.linear_0_noact.weight = up_proj
-            else:
-                # AWQ: chunk qweight, scales, and qzeros. GEMM stores the output
-                # features on axis 1; GEMV stores them on axis 0.
-                chunk_dim = 1 if quant_type == common_spec.Quantization.AWQ_GEMM else 0
-                gate_qweight, up_qweight = layer.mlp.gate_up_proj.qweight.chunk(
-                    2, dim=chunk_dim
-                )
-                gate_scales, up_scales = layer.mlp.gate_up_proj.scales.chunk(
-                    2, dim=chunk_dim
-                )
-                gate_qzeros, up_qzeros = layer.mlp.gate_up_proj.qzeros.chunk(
-                    2, dim=chunk_dim
-                )
-
-                layer_spec.ffn.linear_0.weight = gate_qweight
-                layer_spec.ffn.linear_0.weight_scale = gate_scales
-                layer_spec.ffn.linear_0.weight_zero = gate_qzeros
-
-                layer_spec.ffn.linear_0_noact.weight = up_qweight
-                layer_spec.ffn.linear_0_noact.weight_scale = up_scales
-                layer_spec.ffn.linear_0_noact.weight_zero = up_qzeros
-
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
+            gate_up = common_spec.LinearSpec()
+            self.set_linear(gate_up, layer.mlp.gate_up_proj)
+            utils.split_linear(
+                gate_up, [layer_spec.ffn.linear_0, layer_spec.ffn.linear_0_noact]
             )
+
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
@@ -4803,12 +4595,7 @@ class T5GemmaLoader(ModelLoader):
 
         self.set_encoder(spec.encoder, model.model.encoder, encoder_config)
 
-        self.set_decoder(
-            spec.decoder,
-            model.model.decoder,
-            decoder_config,
-            common_spec.Quantization.CT2,
-        )
+        self.set_decoder(spec.decoder, model.model.decoder, decoder_config)
 
         # Tie_word_embeddings
         self.set_linear(spec.decoder.projection, model.model.decoder.embed_tokens)
@@ -4836,7 +4623,7 @@ class T5GemmaLoader(ModelLoader):
         config.decoder_start_token = tokenizer.bos_token
 
     def set_encoder(
-        self, spec, encoder, encoder_config, quant_type=common_spec.Quantization.CT2
+        self, spec, encoder, encoder_config
     ):
         spec.scale_embeddings = True
 
@@ -4859,15 +4646,9 @@ class T5GemmaLoader(ModelLoader):
 
             # T5GemmaSelfAttention
             qkv_split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                qkv_split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                qkv_split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                qkv_split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-            )
+            self.set_linear(qkv_split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(qkv_split_layers[1], layer.self_attn.k_proj)
+            self.set_linear(qkv_split_layers[2], layer.self_attn.v_proj)
             utils.fuse_linear(layer_spec.self_attention.linear[0], qkv_split_layers)
             softcap = getattr(encoder_config, "attn_logit_softcapping", None)
             if softcap:
@@ -4875,7 +4656,6 @@ class T5GemmaLoader(ModelLoader):
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
             # T5GemmaRMSNorm
@@ -4888,15 +4668,9 @@ class T5GemmaLoader(ModelLoader):
             )
 
             # T5GemmaMLP
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             # Clean up
             delattr(layer, "self_attn")
@@ -4904,7 +4678,7 @@ class T5GemmaLoader(ModelLoader):
             gc.collect()
 
     def set_decoder(
-        self, spec, module, decoder_config, quant_type=common_spec.Quantization.CT2
+        self, spec, module, decoder_config
     ):
         spec.scale_embeddings = True
         spec.start_from_zero_embedding = False
@@ -4924,15 +4698,9 @@ class T5GemmaLoader(ModelLoader):
 
             # T5GemmaSelfAttention - QKV projections
             qkv_split_layers = [common_spec.LinearSpec() for _ in range(3)]
-            self.set_linear(
-                qkv_split_layers[0], layer.self_attn.q_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                qkv_split_layers[1], layer.self_attn.k_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                qkv_split_layers[2], layer.self_attn.v_proj, quant_type=quant_type
-            )
+            self.set_linear(qkv_split_layers[0], layer.self_attn.q_proj)
+            self.set_linear(qkv_split_layers[1], layer.self_attn.k_proj)
+            self.set_linear(qkv_split_layers[2], layer.self_attn.v_proj)
             utils.fuse_linear(layer_spec.self_attention.linear[0], qkv_split_layers)
             softcap = getattr(decoder_config, "attn_logit_softcapping", None)
             if softcap:
@@ -4940,7 +4708,6 @@ class T5GemmaLoader(ModelLoader):
             self.set_linear(
                 layer_spec.self_attention.linear[1],
                 layer.self_attn.o_proj,
-                quant_type=quant_type,
             )
 
             # Pre and post cross-attention layer norm
@@ -4962,7 +4729,6 @@ class T5GemmaLoader(ModelLoader):
             self.set_linear(
                 layer_spec.attention.linear[0],
                 layer.cross_attn.q_proj,
-                quant_type=quant_type,
             )
 
             # Cross-attention K+V fused
@@ -4970,12 +4736,10 @@ class T5GemmaLoader(ModelLoader):
             self.set_linear(
                 kv_split_layers[0],
                 layer.cross_attn.k_proj,
-                quant_type=quant_type,
             )
             self.set_linear(
                 kv_split_layers[1],
                 layer.cross_attn.v_proj,
-                quant_type=quant_type,
             )
             utils.fuse_linear(layer_spec.attention.linear[1], kv_split_layers)
 
@@ -4983,7 +4747,6 @@ class T5GemmaLoader(ModelLoader):
             self.set_linear(
                 layer_spec.attention.linear[2],
                 layer.cross_attn.o_proj,
-                quant_type=quant_type,
             )
 
             # Feed-forward block
@@ -4995,15 +4758,9 @@ class T5GemmaLoader(ModelLoader):
             )
 
             # T5GemmaMLP
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
 
             # Clean up
             delattr(layer, "self_attn")
@@ -5148,7 +4905,7 @@ class T5Gemma2Loader(ModelLoader):
             delattr(layer, "mlp")
             gc.collect()
 
-    def set_decoder(self, spec, module, quant_type=common_spec.Quantization.CT2):
+    def set_decoder(self, spec, module):
         # The decoder's canonical FP32 initialization uses this original scalar.
         # Loading weights in BF16 otherwise rounds its nonpersistent buffer.
         embed_scale = getattr(
@@ -5173,11 +4930,11 @@ class T5Gemma2Loader(ModelLoader):
             # Save them again as a fused memory_kv linear so the runtime can project
             # encoder memory through them at inference time.
             kv_split = [common_spec.LinearSpec() for _ in range(2)]
-            self.set_linear(kv_split[0], layer.self_attn.k_proj, quant_type=quant_type)
-            self.set_linear(kv_split[1], layer.self_attn.v_proj, quant_type=quant_type)
+            self.set_linear(kv_split[0], layer.self_attn.k_proj)
+            self.set_linear(kv_split[1], layer.self_attn.v_proj)
             utils.fuse_linear(attn_spec.memory_kv, kv_split)
 
-            self._set_self_attention(attn_spec, layer, quant_type=quant_type)
+            self._set_self_attention(attn_spec, layer)
 
             self.set_layer_norm(
                 layer_spec.pre_feedforward_layer_norm, layer.pre_feedforward_layernorm
@@ -5185,32 +4942,24 @@ class T5Gemma2Loader(ModelLoader):
             self.set_layer_norm(
                 layer_spec.post_feedforward_layer_norm, layer.post_feedforward_layernorm
             )
-            self.set_linear(
-                layer_spec.ffn.linear_0, layer.mlp.gate_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_0_noact, layer.mlp.up_proj, quant_type=quant_type
-            )
-            self.set_linear(
-                layer_spec.ffn.linear_1, layer.mlp.down_proj, quant_type=quant_type
-            )
+            self.set_linear(layer_spec.ffn.linear_0, layer.mlp.gate_proj)
+            self.set_linear(layer_spec.ffn.linear_0_noact, layer.mlp.up_proj)
+            self.set_linear(layer_spec.ffn.linear_1, layer.mlp.down_proj)
             delattr(layer, "self_attn")
             delattr(layer, "mlp")
             gc.collect()
 
     def _set_self_attention(
-        self, attn_spec, layer, quant_type=common_spec.Quantization.CT2
+        self, attn_spec, layer
     ):
         # T5Gemma2 wraps self-attn pre/post norms on the layer (not inside attention).
         # We map them via input_layer_norm/post_attention_layer_norm on the layer spec.
         qkv_split = [common_spec.LinearSpec() for _ in range(3)]
-        self.set_linear(qkv_split[0], layer.self_attn.q_proj, quant_type=quant_type)
-        self.set_linear(qkv_split[1], layer.self_attn.k_proj, quant_type=quant_type)
-        self.set_linear(qkv_split[2], layer.self_attn.v_proj, quant_type=quant_type)
+        self.set_linear(qkv_split[0], layer.self_attn.q_proj)
+        self.set_linear(qkv_split[1], layer.self_attn.k_proj)
+        self.set_linear(qkv_split[2], layer.self_attn.v_proj)
         utils.fuse_linear(attn_spec.linear[0], qkv_split)
-        self.set_linear(
-            attn_spec.linear[1], layer.self_attn.o_proj, quant_type=quant_type
-        )
+        self.set_linear(attn_spec.linear[1], layer.self_attn.o_proj)
         self.set_layer_norm(attn_spec.q_norm, layer.self_attn.q_norm)
         self.set_layer_norm(attn_spec.k_norm, layer.self_attn.k_norm)
 

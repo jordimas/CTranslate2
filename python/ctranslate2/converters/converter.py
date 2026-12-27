@@ -5,6 +5,7 @@ import shutil
 
 from typing import Optional
 
+from ctranslate2.specs.common_spec import Quantization
 from ctranslate2.specs.model_spec import ACCEPTED_MODEL_TYPES, ModelSpec
 
 
@@ -94,6 +95,13 @@ class Converter(abc.ABC):
             raise NotImplementedError(
                 "This model is not supported by CTranslate2 or this converter"
             )
+        if (
+            quantization is not None
+            and (quantization.startswith("int8") or quantization == "int16")
+            and getattr(model_spec.config, "quantization_type", None)
+            in (Quantization.AWQ_GEMM, Quantization.AWQ_GEMV)
+        ):
+            raise ValueError("Cannot apply integer quantization to a packed AWQ checkpoint")
         if vmap is not None:
             model_spec.register_vocabulary_mapping(vmap)
 

@@ -1981,6 +1981,8 @@ def test_transformers_llama3_rope_scaling(clear_transformers_cache, tmp_dir):
 @test_utils.only_on_linux
 @pytest.mark.parametrize("version", ["gemm", "gemv"])
 def test_phi3_awq_splits_gate_up_proj_on_the_output_axis(version):
+    from types import SimpleNamespace
+
     import torch
     import transformers
 
@@ -2035,7 +2037,10 @@ def test_phi3_awq_splits_gate_up_proj_on_the_output_axis(version):
         layer.mlp.gate_up_proj = FakeAwqLinear(64, 2 * 128)
         layer.mlp.down_proj = FakeAwqLinear(128, 64)
 
-    spec = Phi3Loader().get_model_spec(model)
+    tokenizer = SimpleNamespace(
+        bos_token="<s>", eos_token="</s>", unk_token="<unk>", get_vocab=lambda: {}
+    )
+    spec = Phi3Loader()(model, tokenizer)
     ffn = spec.decoder.layer[0].ffn
     if version == "gemm":
         expected_shape = (64, 16)

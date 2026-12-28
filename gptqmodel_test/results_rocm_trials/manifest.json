@@ -1,0 +1,13 @@
+{
+  "libraries": {
+    "baseline": "129b3e0bf4f5d9d05f55df4ce7c97fd4743d6737217f9de3d7736a00eaa9b472",
+    "optimized": "3f89f5c5324f6e8750eca7c3b61563a525166b09d210a5e9a9058fc3424e11f3"
+  },
+  "models": [
+    "Qwen2.5-0.5B-Instruct",
+    "Qwen3-0.6B",
+    "TinyLlama-1.1B-Chat-v1.0",
+    "gemma-3-1b-it"
+  ],
+  "rounds": 3
+}

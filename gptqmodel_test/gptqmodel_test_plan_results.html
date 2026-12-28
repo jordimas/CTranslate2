@@ -19,7 +19,17 @@ th { background: #edf2f7; }
 128 new tokens, one sentence at a time. BLEU is sacrebleu corpus BLEU. Tokens per second counts generated
 tokens over total generation time, including prompt processing. Percentages in the CT2 AWQ columns are
 relative to INT8. A dash marks an unavailable result.</p>
-<h2>Current benchmarks</h2>
+<h3 id="rocm-trials">Paired ROCm trials</h3>
+<p>Only complete rounds count. Throughput is mean tokens/s ± sample standard deviation.
+Paired change is the mean AWQ speed change per round, with variation in percentage points.
+Standard deviations appear after two rounds. The earlier Run 1 and Run 2 are excluded.</p>
+<div style="overflow-x: auto"><table>
+<tr><th>Model</th><th>Rounds</th><th>Original AWQ</th><th>Optimized AWQ</th><th>INT8</th><th>Paired change</th><th>AWQ BLEU (original / optimized)</th><th>Changed translations</th></tr>
+<tr><td>Qwen2.5-0.5B-Instruct</td><td>3 / 3</td><td>55.6 ± 0.5</td><td>70.1 ± 1.2</td><td>54.3 ± 2.3</td><td>26.2 ± 1.4%</td><td>7.02 / 7.02</td><td>0 / 600</td></tr>
+<tr><td>Qwen3-0.6B</td><td>3 / 3</td><td>48.2 ± 2.1</td><td>58.7 ± 2.7</td><td>42.6 ± 0.4</td><td>21.9 ± 9.4%</td><td>7.84 / 7.84</td><td>0 / 600</td></tr>
+<tr><td>TinyLlama-1.1B-Chat-v1.0</td><td>3 / 3</td><td>43.0 ± 0.8</td><td>52.4 ± 1.1</td><td>27.7 ± 0.7</td><td>22.0 ± 3.0%</td><td>13.02 / 13.02</td><td>0 / 600</td></tr>
+<tr><td>gemma-3-1b-it</td><td>3 / 3</td><td>35.7 ± 0.2</td><td>43.0 ± 2.3</td><td>33.6 ± 1.0</td><td>20.6 ± 5.8%</td><td>19.31 / 19.31</td><td>0 / 600</td></tr>
+</table></div><h2>Current benchmarks</h2>
 <h3>English to Catalan, CUDA</h3>
 <table>
 <tr><th>Model</th><th>CT2 INT8 BLEU</th><th>CT2 AWQ BLEU</th><th>Master AWQ BLEU</th><th>CT2 INT8 tokens/s</th><th>CT2 AWQ tokens/s</th><th>Master AWQ tokens/s</th></tr>

@@ -21,9 +21,9 @@ The sections group them by whether the CT2 converter accepts AWQ checkpoints.
 | Qwen2 | Qwen2QModel | yes | Qwen/Qwen2.5-0.5B-Instruct | Fails as saved; passes with names restored | Passes with names restored on 7.15.0 or with explicit GEMV loader on 7.10.0 | 0.0002 / 0.0001 | Shared GEMV loader |
 | Qwen3 | Qwen3QModel | yes | Qwen/Qwen3-0.6B | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0002 / 0.0002 | Shared GEMV loader |
 | Llama | LlamaQModel | yes | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | Fails as saved; passes with names restored | Passes with explicit GEMV loader | 0.0001 / 0.0000 | Shared GEMV loader |
-| Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Awaiting a checkpoint | Both 7.15.0 CPU exports timed out in layer 0 | Awaiting a GPTQModel AWQ checkpoint |
-| Gemma 3 | Gemma3QModel | yes | jordimas/gemma-3-1b-it | Not run | 7.15.0 export timed out at layer 2 on CPU and layer 18 with CUDA BLAS assistance | 0.0001 / awaiting a GEMV export | Handle GPTQModel tensor names during conversion |
-| Gemma 4 (dense) | Gemma4UnifiedForConditionalGenerationGPTQ | yes | google/gemma-4-12B-it | Not run | Synthetic packed projection check passed | AWQ GEMM converter fix verified; 7.15.0 CPU export timed out in layer 0 | Validate the pinned GPTQModel checkpoint on CUDA |
+| Phi-3 | Phi3QModel | yes | microsoft/Phi-3-mini-4k-instruct | Not run | Passes after restoring tensor names and fusing packed gate/up projections | 0.0016 / 0.0015 | Restore Transformers tensor names and fuse the packed gate/up projections for the 7.15.0 exports |
+| Gemma 3 | Gemma3QModel | yes | jordimas/gemma-3-1b-it | Not run | Passes after restoring tensor names on the 7.15.0 export | 0.0001 / 0.0001 | Handle GPTQModel tensor names during conversion |
+| Gemma 4 (dense) | Gemma4UnifiedForConditionalGenerationGPTQ | yes | google/gemma-4-12B-it | Not run | Synthetic packed projection check passed | 0.0020 / not run | Restore tensor names, reapply the partial RoPE fix, and rebalance FP16 MLP scales |
 
 The shared GEMV loader issue affects the standard converter with GPTQModel
 7.10.0. A Tesla T4 rerun on `e349df39` reused the 7.10.0 exports and
@@ -153,6 +153,13 @@ row per model with BLEU and tokens per second for CT2 INT8, CT2 AWQ and master A
 The CT2 AWQ columns also show the percentage change relative to CT2 INT8 for
 each metric when both scores are available and the INT8 baseline is positive.
 
+The December 27–28 CUDA rerun measured each available model and engine three
+times in a fresh process. Each process warmed up before timing, used two CPU
+threads and one CT2 worker, and decoded the same 200 sentences. The second
+repetition reversed the engine order. The CUDA table reports median throughput,
+and each JSON record includes all three measurements under
+`evaluation.runs_data`. The other export jobs were paused during timing.
+
 With the source checkpoints and any converted AWQ GEMM checkpoints prepared in
 the work directory, run all six CT2 comparisons with
 `python gptqmodel_test/benchmark_cuda.py build/gptq-e2e`.
@@ -224,7 +231,22 @@ AWQ GEMM settings. CTranslate2 ran inference on the same Tesla T4.
 Gemma 3 saved an AWQ GEMM checkpoint. Conversion as saved reported missing
 weights. Conversion after restoring Transformers tensor names reported only
 the expected missing `qzeros_format` markers. The translated models are in
-the CUDA results table. The Gemma 4 E2B INT8 rerun reproduced the KV-sharing
+the CUDA results table. A longer CUDA BLAS-assisted retry also completed
+Gemma 3 GEMV export with the same calibration inputs. Conversion as saved
+reported missing and unexpected weights. After restoring the tensor names,
+the 4-bit group-size-128 artifact matched GPTQModel within 0.0001 nats/token
+over 88 tokens on the T4.
+
+The Phi-3 retry completed the 4-bit group-size-128 GEMM and GEMV exports
+with CUDA 12 BLAS. Conversion as saved reported missing and unexpected
+tensors. Restoring Transformers names and concatenating packed gate/up
+projections produced CTranslate2 models with only the expected missing
+`qzeros_format` markers.
+Each packed checkpoint loaded through Transformers with the GPTQModel AWQ
+integration gave 97.8% top-1 agreement over 92 tokens on the T4. KL divergence
+was 0.0016 nats/token for GEMM and 0.0015 for GEMV.
+
+The Gemma 4 E2B INT8 rerun reproduced the KV-sharing
 conversion error. The 7.15.0 GEMM diagnostic completed the first decoder layer
 and entered the second. Quantization stopped there because the CT2 loader
 rejects this checkpoint's shared layers for both INT8 and AWQ.
@@ -237,12 +259,32 @@ The dense Unified checkpoint is `google/gemma-4-12B-it` at revision
 English-to-Catalan benchmark. The `e349df39` rerun reproduced 35.26 BLEU at
 11.9 tokens/s after reconverting the pinned source checkpoint.
 
-The partial RoPE converter now reorders Q/K before fusion, keeping the
-packed weights, scales, zero points, and normalization weights aligned.
+The partial RoPE converter fix in `98a116ae` reorders Q/K before fusion,
+keeping the packed weights, scales, zero points, and normalization weights
+aligned. The later Python restoration in `bf566ec7` removed the fix from
+`awq`, so the Gemma 4 AWQ retry used a temporary converter with the fix reapplied.
 Synthetic GEMM and GEMV conversion tests verified the exact channel order,
 including the unpermuted value projection when keys and values share weights.
-The pinned GPTQModel checkpoint requires quantization before the branch and
-master AWQ translation runs.
+
+GPTQModel 7.15.0 exported the pinned checkpoint as 4-bit AWQ GEMM with group
+size 128 and CUDA 12 BLAS. Direct conversion on `awq` treated the packed
+layers as dense. Conversion with the restored names and the patched loader
+produced a 7.2 GiB CTranslate2 model. The initial CUDA comparison produced
+NaNs in both runtimes. The checkpoint tensors were finite. In the float32
+reference, the layer 0 MLP up projection reached about 291,015 and the down
+projection input reached about 309,792, above the FP16 limit of 65,504.
+
+The retry divided the up-projection scales by 64, 8, and 4 in layers
+0, 1, and 8, respectively, and multiplied the corresponding down-projection
+scales by the same factors. The largest relative L2 rounding error in a
+scale tensor was 4.71 × 10⁻⁷. The packed weights and zero points
+stayed the same. On 82 tokens, CTranslate2 matched GPTQModel's FP16 results
+from the adjusted checkpoint with 98.8% top-1 agreement and 0.0020 nats/token
+KL divergence. Against the original packed checkpoint evaluated in FP32,
+agreement was 93.9% and divergence was 0.0248 nats/token. The three-run
+translation benchmark used the INT8 Gemma 4 artifact available at the time.
+The adjusted AWQ model also generated 12 nonempty Catalan translations from
+the first 12 FLORES-200 examples on the T4.
 
 ## Pass criteria (proposed)
 

@@ -40,10 +40,13 @@ def translation_table(device, columns):
     table = row(["Model"] + [f"{label} BLEU" for label, _ in columns]
                 + [f"{label} tokens/s" for label, _ in columns], "th")
     empty_outputs = ""
+    run_counts = set()
     for repo in supported_repos():
         model = repo.rsplit("/", 1)[-1]
         model_results = read_results(ROOT / f"results_{device}" / model)
         ct2_results = [model_results.get(engine) for _, engine in columns]
+        run_counts.update(result.get("evaluation", {}).get("runs", 1)
+                          for result in ct2_results if result)
         empty = [label for (label, _), result in zip(columns, ct2_results)
                  if result and result["hypotheses"] and not any(result["hypotheses"])]
         if empty:
@@ -63,7 +66,7 @@ def translation_table(device, columns):
                 cells[1] += f' <small class="change">({change:+.1f}%)</small>'
             metrics.extend(cells)
         table += row(metrics, winners=winners)
-    return f"<table>\n{table}</table>\n", empty_outputs
+    return f"<table>\n{table}</table>\n", empty_outputs, run_counts
 
 def sample_tables(device, precision):
     engines = [("hf", f"Transformers, unquantized (FP{precision})"), ("gptqmodel", "GPTQModel AWQ"),
@@ -93,9 +96,11 @@ def benchmarks(archived=False):
         columns = [("CT2 INT8", "ct2-int8"), ("CT2 AWQ", "ct2-awq")]
         if device == "cuda":
             columns.append(("Master AWQ", "ct2-master-awq"))
-        table, warnings = translation_table(directory, columns)
+        table, warnings, run_counts = translation_table(directory, columns)
         label = "CUDA" if device == "cuda" else "ROCm"
         sections.append(f"<h3>English to Catalan, {label}</h3>\n{table}{warnings}")
+        if len(run_counts) == 1 and (runs := max(run_counts)) > 1:
+            sections.append(f"<p>Throughput is the median of {runs} fresh-process runs per model and engine.</p>")
         if archived and device == "cuda":
             sections.append("<p>Both AWQ runs used the same GEMM checkpoint with FP16 activations. CT2 INT8 used int8_float16.</p>")
         elif archived:
